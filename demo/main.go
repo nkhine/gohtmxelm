@@ -20,6 +20,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 
 	"github.com/nkhine/gohtmxelm"
+	"github.com/nkhine/gohtmxelm/demo/internal/butterfly"
 	"github.com/nkhine/gohtmxelm/demo/internal/lattice"
 	"github.com/nkhine/gohtmxelm/demo/internal/localize"
 	"github.com/nkhine/gohtmxelm/demo/internal/localsso"
@@ -58,6 +59,7 @@ func main() {
 	go sw.Run(ctx)
 
 	lat := lattice.New()
+	bfly := butterfly.New(time.Now)
 	stmt := statement.New(time.Now)
 	locales := localize.MustStore()
 	sso := localsso.New()
@@ -174,6 +176,14 @@ func main() {
 			Description: "Go, HTMX, Datastar, Elm, and IMUI command one lattice.",
 			Render: func(stopwatch.Snapshot) templ.Component {
 				return components.FiveWayExample(lat.Snapshot())
+			},
+		},
+		{
+			Slug:        "butterfly",
+			Title:       "Origami butterfly",
+			Description: "HTMX, Datastar, Elm, and IMUI drive one animated canvas.",
+			Render: func(stopwatch.Snapshot) templ.Component {
+				return components.ButterflyExample(bfly.Snapshot())
 			},
 		},
 	}
@@ -512,6 +522,38 @@ func main() {
 		)
 	})
 
+	// ── Origami butterfly IMUI example ───────────────────────────────────
+	// The server owns route, palette, and command history. The canvas owns only
+	// frame-by-frame drawing from the latest authoritative snapshot.
+	r.Get("/api/butterfly/fragment", func(w http.ResponseWriter, r *http.Request) {
+		if err := components.ButterflyFragment(bfly.Snapshot()).Render(r.Context(), w); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
+	})
+	r.Post("/api/butterfly/command", func(w http.ResponseWriter, r *http.Request) {
+		cmd, err := parseButterflyCommand(r)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		bfly.Apply(cmd)
+		w.WriteHeader(http.StatusNoContent)
+	})
+	r.Get("/api/butterfly/stream", func(w http.ResponseWriter, r *http.Request) {
+		stream, err := gohtmxelm.NewStream(w, r)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		patch := func(s *gohtmxelm.Stream, state butterfly.State) error {
+			return s.PatchSignals(butterflySignals(state))
+		}
+		_ = gohtmxelm.Serve(stream, bfly.Events(),
+			func(s *gohtmxelm.Stream) error { return patch(s, bfly.Snapshot()) },
+			func(s *gohtmxelm.Stream, state butterfly.State) error { return patch(s, state) },
+		)
+	})
+
 	// Single multiplexed broker stream. The browser broker holds one EventSource
 	// open per source; carrying every domain's events on one connection keeps
 	// the page well under the ~6-connection HTTP/1.1 limit even when several
@@ -539,6 +581,8 @@ func main() {
 		defer authPresence.Events().Unsubscribe(presenceCh)
 		latticeCh := lat.Events().Subscribe()
 		defer lat.Events().Unsubscribe(latticeCh)
+		butterflyCh := bfly.Events().Subscribe()
+		defer bfly.Events().Unsubscribe(butterflyCh)
 
 		// Hydrate every domain on connect.
 		for _, state := range kv.AllStates() {
@@ -552,6 +596,7 @@ func main() {
 		_ = stream.Send("sim-frame", sim.Current())
 		_ = stream.Send("auth-presence", authPresence.Snapshot())
 		_ = stream.Send("lattice-state", lat.Snapshot())
+		_ = stream.Send("butterfly-state", bfly.Snapshot())
 
 		for {
 			select {
@@ -595,6 +640,13 @@ func main() {
 					return
 				}
 				if stream.Send("lattice-state", state) != nil {
+					return
+				}
+			case state, ok := <-butterflyCh:
+				if !ok {
+					return
+				}
+				if stream.Send("butterfly-state", state) != nil {
 					return
 				}
 			case <-stream.Done():
@@ -998,6 +1050,18 @@ func latticeSignals(state lattice.State) map[string]any {
 	}
 }
 
+func butterflySignals(state butterfly.State) map[string]any {
+	return map[string]any{
+		"butterflySeq":      state.Seq,
+		"butterflyCount":    state.Count,
+		"butterflyPalette":  state.Palette.Name,
+		"butterflyAction":   state.LastAction,
+		"butterflySource":   state.LastSource,
+		"butterflyFlying":   state.Flying,
+		"butterflyDuration": state.DurationMs,
+	}
+}
+
 func parseLatticeCommand(r *http.Request) (lattice.Command, error) {
 	if strings.Contains(r.Header.Get("Content-Type"), "application/json") {
 		var body struct {
@@ -1026,6 +1090,54 @@ func parseLatticeCommand(r *http.Request) (lattice.Command, error) {
 	}
 	if cmd.Action == "" {
 		return lattice.Command{}, fmt.Errorf("action required")
+	}
+	return cmd, nil
+}
+
+func parseButterflyCommand(r *http.Request) (butterfly.Command, error) {
+	if strings.Contains(r.Header.Get("Content-Type"), "application/json") {
+		var body struct {
+			Command butterfly.Command `json:"command"`
+			Action  string            `json:"action"`
+			Source  string            `json:"source"`
+			Palette string            `json:"palette"`
+			Count   int               `json:"count"`
+			X       float64           `json:"x"`
+			Y       float64           `json:"y"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			return butterfly.Command{}, err
+		}
+		if body.Command.Action != "" {
+			return body.Command, nil
+		}
+		return butterfly.Command{
+			Action:  body.Action,
+			Source:  body.Source,
+			Palette: body.Palette,
+			Count:   body.Count,
+			X:       body.X,
+			Y:       body.Y,
+		}, nil
+	}
+	cmd := butterfly.Command{
+		Action:  r.URL.Query().Get("action"),
+		Source:  r.URL.Query().Get("source"),
+		Palette: r.URL.Query().Get("palette"),
+	}
+	if count := r.URL.Query().Get("count"); count != "" {
+		cmd.Count, _ = strconv.Atoi(count)
+	}
+	if formCount := r.FormValue("count"); formCount != "" {
+		cmd.Count, _ = strconv.Atoi(formCount)
+	}
+	if cmd.Action == "" {
+		cmd.Action = r.FormValue("action")
+		cmd.Source = r.FormValue("source")
+		cmd.Palette = r.FormValue("palette")
+	}
+	if cmd.Action == "" {
+		return butterfly.Command{}, fmt.Errorf("action required")
 	}
 	return cmd, nil
 }

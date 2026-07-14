@@ -21,9 +21,7 @@ templ FiveWayExample(state lattice.State) {
 				<div class="fiveway-canvas-shell">
 					@fiveWayCanvas()
 				</div>
-				<div id="lattice-fragment" hx-get="/api/lattice/fragment" hx-trigger="load, lattice-change from:body" hx-swap="outerHTML">
-					@LatticeFragment(state)
-				</div>
+				@LatticeFragment(state)
 			</div>
 
 			<div class="fiveway-side">
@@ -77,7 +75,12 @@ templ FiveWayExample(state lattice.State) {
 }
 
 templ LatticeFragment(state lattice.State) {
-	<div id="lattice-fragment" class="fiveway-fragment">
+	<div
+		id="lattice-fragment"
+		class="fiveway-fragment"
+		hx-get="/api/lattice/fragment"
+		hx-trigger="lattice-change from:body"
+		hx-swap="outerHTML">
 		<div class="fiveway-controls">
 			<button class="btn-htmx" hx-post="/api/lattice/command?action=add-node&source=htmx" hx-swap="none">HTMX add node</button>
 			<button class="btn-htmx" hx-post="/api/lattice/command?action=promote&source=htmx" hx-swap="none">HTMX promote selected</button>

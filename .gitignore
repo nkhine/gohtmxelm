@@ -11,6 +11,11 @@ demo/static/vendor/
 
 # Generated templ Go code
 *_templ.go
+.templ.stamp
+
+# Generated audit ledgers
+ledgeropoly-audits/
+demo/ledgeropoly-audits/
 
 # Elm build cache
 demo/elm-stuff/

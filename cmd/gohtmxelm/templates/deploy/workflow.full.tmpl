@@ -23,9 +23,7 @@ jobs:
         with:
           go-version: "1.25"
       - name: Install Elm
-        run: |
-          curl -fsSL -o elm.gz https://github.com/elm/compiler/releases/download/0.19.1/binary-for-linux-64-bit.gz
-          gunzip elm.gz && chmod +x elm && sudo mv elm /usr/local/bin/elm
+        run: npm install -g elm@0.19.2-0
       - name: Build assets (templ + Elm)
         run: make build
       - run: go vet ./...
@@ -41,9 +39,7 @@ jobs:
         with:
           go-version: "1.25"
       - name: Install Elm
-        run: |
-          curl -fsSL -o elm.gz https://github.com/elm/compiler/releases/download/0.19.1/binary-for-linux-64-bit.gz
-          gunzip elm.gz && chmod +x elm && sudo mv elm /usr/local/bin/elm
+        run: npm install -g elm@0.19.2-0
       - name: Build assets (templ + Elm)
         run: make build
       - uses: docker/setup-buildx-action@v3

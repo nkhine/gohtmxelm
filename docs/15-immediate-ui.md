@@ -205,6 +205,12 @@ send commands such as `add-node`, `add-cover`, `move-node`, or `select`. Go
 validates the partial order/lattice rules, mutates the canonical model, and
 broadcasts the next authoritative snapshot over SSE.
 
+The demo also includes an Origami Butterfly example at
+`/examples/butterfly`. It uses the same boundary with a more animation-heavy
+surface: HTMX, Datastar, Elm, and IMUI all send or consume the Go-owned
+`butterfly-state`, while the canvas performs the immediate per-frame wing
+folding, path interpolation, and colour blending locally.
+
 ## Handle commands in Go
 
 An IMUI command endpoint is intentionally ordinary HTTP. The runtime sends JSON,

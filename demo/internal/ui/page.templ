@@ -275,6 +275,44 @@ templ Shell(title string, active string, nav []ExampleNav, content templpkg.Comp
 				.fiveway-doc ol { margin: .55rem 0; padding-left: 1.2rem; }
 				.fiveway-doc li { margin: .35rem 0; }
 				.fiveway-doc code { font-family: Menlo, Consolas, monospace; font-size: .76rem; background: #e2e8f0; border-radius: 4px; padding: .05rem .25rem; color: #0f172a; }
+				.butterfly-card { background: linear-gradient(135deg, #f8fafc, #fff7ed 48%, #ecfeff); }
+				.butterfly-grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(19rem, .85fr); gap: 1rem; padding: 1rem; }
+				@media (max-width: 980px) { .butterfly-grid { grid-template-columns: 1fr; } }
+				.butterfly-stage, .butterfly-side { display: grid; gap: .85rem; align-content: start; }
+				.butterfly-canvas-shell {
+					border: 1px solid #fdba74; border-radius: var(--radius); overflow: hidden;
+					background: linear-gradient(180deg, #f0f9ff, #fff7ed);
+					min-height: 24rem;
+				}
+				.butterfly-canvas {
+					display: block; width: 100%; height: clamp(22rem, 48vh, 35rem);
+					background: #f8fafc; outline: none;
+				}
+				.butterfly-canvas:focus { box-shadow: inset 0 0 0 3px #f97316; }
+				.butterfly-datastar { border-color: #fdba74; background: #fff7ed; }
+				.butterfly-elm {
+					border: 1px solid #ddd6fe; border-radius: var(--radius);
+					background: #faf5ff; padding: .75rem; min-height: 11rem;
+				}
+				.butterfly-elm h3 { margin: 0 0 .5rem; color: var(--elm-dark); font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; }
+				.butterfly-elm p { margin: .3rem 0; font-size: .82rem; }
+				.butterfly-elm .elm-actions { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .6rem; }
+				.butterfly-fragment { background: #fff; }
+				.butterfly-count-form {
+					display: flex; align-items: center; gap: .45rem; flex-wrap: wrap;
+					margin: .65rem 0 0; padding-top: .65rem; border-top: 1px solid #fed7aa;
+				}
+				.butterfly-count-form label { color: #9a3412; font-size: .72rem; font-weight: 850; text-transform: uppercase; letter-spacing: .04em; }
+				.butterfly-count-form input {
+					width: 5rem; padding: .38rem .5rem; border: 1px solid #fdba74;
+					border-radius: 5px; background: #fff; font-size: .82rem; font-variant-numeric: tabular-nums;
+				}
+				.butterfly-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .55rem; margin: .65rem 0 0; }
+				@media (max-width: 760px) { .butterfly-facts { grid-template-columns: 1fr; } }
+				.butterfly-facts div { border: 1px solid #fed7aa; border-radius: 6px; background: #fff7ed; padding: .45rem .55rem; }
+				.butterfly-facts dt { color: #9a3412; font-size: .68rem; font-weight: 850; text-transform: uppercase; letter-spacing: .04em; }
+				.butterfly-facts dd { margin: .18rem 0 0; color: #0f172a; font-weight: 750; overflow-wrap: anywhere; }
+				.butterfly-doc { background: #f8fafc; }
 				.seed-card { background: linear-gradient(135deg, #f8fafc, #e0f7fb 70%); }
 				.seed-body { padding: 1rem; }
 				.seed-form { display: flex; gap: 1rem; flex-wrap: wrap; align-items: flex-end; margin-bottom: .8rem; }

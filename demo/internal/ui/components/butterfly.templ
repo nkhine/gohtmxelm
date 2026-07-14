@@ -1,0 +1,118 @@
+package components
+
+import (
+	"fmt"
+
+	"github.com/nkhine/gohtmxelm/demo/internal/butterfly"
+)
+
+templ ButterflyExample(state butterfly.State) {
+	<section class="workbench butterfly-card" id="example-butterfly">
+		<div class="workbench-header">
+			<h2 class="workbench-title">Origami butterfly flight</h2>
+			<div class="flow-line">
+				<span class="flow-tag flow-go">Go route</span>
+				<span>-></span>
+				<span class="flow-tag flow-htmx">HTMX commands</span>
+				<span class="flow-tag flow-datastar">Datastar signals</span>
+				<span class="flow-tag flow-elm">Elm command island</span>
+				<span class="flow-tag flow-imui">IMUI canvas</span>
+			</div>
+		</div>
+
+		<div class="butterfly-grid">
+			<div class="butterfly-stage">
+				<div class="butterfly-canvas-shell">
+					@butterflyCanvas()
+				</div>
+				@ButterflyFragment(state)
+			</div>
+
+			<div class="butterfly-side">
+				<div
+					id="butterfly-datastar"
+					class="datastar-live butterfly-datastar"
+					data-signals="{butterflySeq: 0, butterflyPalette: 'sunrise', butterflyAction: 'opening stream', butterflySource: 'go', butterflyFlying: true}"
+					data-init="@get('/api/butterfly/stream')">
+					<p class="datastar-note">Datastar live panel</p>
+					<div class="datastar-stats">
+						<span class="datastar-stat" data-text="'seq ' + $butterflySeq">seq 0</span>
+						<span class="datastar-stat" data-text="$butterflyCount + ' butterflies'">5 butterflies</span>
+						<span class="datastar-stat" data-text="$butterflyPalette">sunrise</span>
+						<span class="datastar-stat" data-text="$butterflyFlying ? 'flying' : 'resting'">flying</span>
+					</div>
+					<p class="fiveway-line" data-text="'last: ' + $butterflyAction + ' via ' + $butterflySource">last: opening stream</p>
+				</div>
+
+				<div class="elm-island butterfly-elm" data-elm-module="Butterfly" data-island-id="butterfly-elm" data-props="{}"></div>
+
+				<div class="fiveway-doc butterfly-doc">
+					<h3>What the example demonstrates</h3>
+					<p>
+						The butterfly's route, palette, and command history are Go-owned. IMUI owns
+						only the canvas frame loop, so wing folding, colour interpolation, hover
+						targeting, and animation stay local and fluid while the durable snapshot still
+						converges over <code>butterfly-state</code>.
+					</p>
+					<ol>
+						<li><strong>HTMX</strong> posts ordinary commands for fly, reverse, palette, and reset.</li>
+						<li><strong>Datastar</strong> receives Go-patched signals for the live status strip.</li>
+						<li><strong>Elm</strong> receives the brokered snapshot and emits typed command payloads.</li>
+						<li><strong>IMUI</strong> redraws the canvas every frame and can set a new target by clicking the plane.</li>
+					</ol>
+					<p>
+						Click anywhere in the canvas to choose the next destination. While the flight
+						is in progress the origami wing geometry and paper colours change continuously
+						from the current server snapshot.
+					</p>
+				</div>
+			</div>
+		</div>
+	</section>
+}
+
+templ ButterflyFragment(state butterfly.State) {
+	<div
+		id="butterfly-fragment"
+		class="fiveway-fragment butterfly-fragment"
+		hx-get="/api/butterfly/fragment"
+		hx-trigger="butterfly-change from:body"
+		hx-swap="outerHTML">
+		<div class="fiveway-controls">
+			<button class="btn-htmx" hx-post="/api/butterfly/command?action=toggle-flight&source=htmx" hx-swap="none">{ flightToggleLabel(state.Flying) }</button>
+			<button class="btn-htmx" hx-post="/api/butterfly/command?action=reverse&source=htmx" hx-swap="none">HTMX reverse</button>
+			<button class="btn-datastar" hx-post="/api/butterfly/command?action=cycle-palette&source=htmx" hx-swap="none">HTMX colours</button>
+			<button class="btn-htmx secondary" hx-post="/api/butterfly/command?action=reset&source=htmx" hx-swap="none">HTMX reset</button>
+		</div>
+		<form class="butterfly-count-form" hx-post="/api/butterfly/command?action=set-count&source=htmx" hx-swap="none">
+			<label for="butterfly-count">Butterflies</label>
+			<input id="butterfly-count" name="count" type="number" min="1" max="15" value={ fmt.Sprint(state.Count) }/>
+			<button class="btn-htmx" type="submit">Load flock</button>
+		</form>
+		<dl class="butterfly-facts">
+			<div><dt>Count</dt><dd>{ fmt.Sprint(state.Count) }</dd></div>
+			<div><dt>State</dt><dd>{ flightStateLabel(state.Flying) }</dd></div>
+			<div><dt>Palette</dt><dd>{ state.Palette.Name }</dd></div>
+			<div><dt>Route</dt><dd>{ pointLabel(state.From) } -> { pointLabel(state.To) }</dd></div>
+			<div><dt>Last</dt><dd>{ state.LastAction } via { state.LastSource }</dd></div>
+		</dl>
+	</div>
+}
+
+func pointLabel(p butterfly.Point) string {
+	return formatFloat(p.X) + ", " + formatFloat(p.Y)
+}
+
+func flightToggleLabel(flying bool) string {
+	if flying {
+		return "HTMX pause"
+	}
+	return "HTMX start"
+}
+
+func flightStateLabel(flying bool) string {
+	if flying {
+		return "flying"
+	}
+	return "paused"
+}

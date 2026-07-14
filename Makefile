@@ -10,13 +10,8 @@ EDGE_LAMBDA_ZIP := dist/edge-datastar-lambda.zip
 ELM_SRCS       := $(shell find demo/elm -name '*.elm')
 ELM_OUT        := demo/static/elm.js
 TEMPL_SRCS     := $(shell find . -name '*.templ' -not -path './.git/*')
-TEMPL_OUT      := demo/internal/ui/page_templ.go \
-                  demo/internal/ui/components/message_templ.go \
-                  demo/internal/ui/components/stopwatch_templ.go \
-                  demo/internal/ui/components/fragments_templ.go \
-                  demo/internal/ui/components/callables_templ.go \
-                  demo/internal/ui/components/localization_templ.go \
-                  demo/internal/ui/components/edge_datastar_templ.go
+TEMPL_OUT      := $(patsubst %.templ,%_templ.go,$(TEMPL_SRCS))
+TEMPL_STAMP    := .templ.stamp
 HTMX_VERSION   ?= 2.0.4
 HTMX_JS        := demo/static/vendor/htmx.js
 # Datastar is vendored from a pinned release by default. Override DATASTAR_SRC
@@ -35,7 +30,7 @@ local: $(BINARY) $(HTMX_JS) $(DATASTAR_JS)
 ## build: compile generated assets and Go binary
 build: $(BINARY)
 
-$(BINARY): go.sum $(ELM_OUT) $(TEMPL_OUT) $(HTMX_JS) $(DATASTAR_JS) $(GO_SRCS)
+$(BINARY): go.sum $(ELM_OUT) $(TEMPL_STAMP) $(HTMX_JS) $(DATASTAR_JS) $(GO_SRCS)
 	mkdir -p $(dir $@)
 	go build -o $@ ./demo
 
@@ -61,10 +56,11 @@ $(DATASTAR_JS):
 # All Elm islands compile into one bundle exposing window.Elm.{AppA,AppB,...},
 # which the broker looks up by module name.
 $(ELM_OUT): $(ELM_SRCS) demo/elm.json
-	cd demo && elm make elm/AppA.elm elm/AppB.elm elm/LapStats.elm elm/RangePicker.elm elm/Simulator.elm elm/LocaleEcho.elm elm/AuthPresence.elm elm/FiveWay.elm --output=static/elm.js
+	cd demo && elm make elm/AppA.elm elm/AppB.elm elm/LapStats.elm elm/RangePicker.elm elm/Simulator.elm elm/LocaleEcho.elm elm/AuthPresence.elm elm/FiveWay.elm elm/Butterfly.elm --output=static/elm.js
 
-$(TEMPL_OUT): $(TEMPL_SRCS)
+$(TEMPL_STAMP): $(TEMPL_SRCS)
 	go tool templ generate
+	@touch $@
 
 ## test: run Go tests
 test:
@@ -86,7 +82,7 @@ check-generated:
 	git diff --exit-code -- '*_templ.go'
 
 ## dev: build generated files and run without compiling a binary
-dev: go.sum $(ELM_OUT) $(TEMPL_OUT) $(HTMX_JS) $(DATASTAR_JS)
+dev: go.sum $(ELM_OUT) $(TEMPL_STAMP) $(HTMX_JS) $(DATASTAR_JS)
 	GOHTMXELM_TLS=$(TLS) PORT=$(PORT) go run ./demo
 
 ## watch: rebuild generated assets and restart the server on source changes
@@ -136,4 +132,4 @@ edge-infra-down:
 
 ## clean: remove all build artefacts
 clean:
-	rm -f $(BINARY) $(ELM_OUT) $(TEMPL_OUT) $(HTMX_JS) $(DATASTAR_JS) $(EDGE_LAMBDA_ZIP) dist/bootstrap
+	rm -f $(BINARY) $(ELM_OUT) $(TEMPL_OUT) $(TEMPL_STAMP) $(HTMX_JS) $(DATASTAR_JS) $(EDGE_LAMBDA_ZIP) dist/bootstrap
