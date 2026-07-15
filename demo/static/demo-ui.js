@@ -224,6 +224,11 @@
     if (action) {
       e.preventDefault();
       runCallableAction(action.dataset.callAction);
+      return;
+    }
+
+    if (e.target.closest(".invaders-controls button")) {
+      setTimeout(() => document.getElementById("invaders-canvas")?.focus(), 0);
     }
   });
 
@@ -397,6 +402,18 @@
       input(model, input, api) {
         if (input.type === "pointerup") {
           api.canvas.focus();
+          if (model.state?.status === "game-over") {
+            const action = invadersGameOverActionAt(input.position, api.canvas);
+            if (action === "start") {
+              const name = document.getElementById("invaders-player")?.value || model.state.player || "";
+              api.command({ action: "start", source: "imui", name });
+              return;
+            }
+            if (action === "exit") {
+              api.command({ action: "reset", source: "imui" });
+              return;
+            }
+          }
           if (!model.state || model.state.status !== "playing") {
             const name = document.getElementById("invaders-player")?.value || "";
             api.command({ action: "start", source: "imui", name });
@@ -492,7 +509,10 @@
 
     for (const inv of state.invaders || []) {
       if (!inv.alive) continue;
-      drawPixelInvader(ctx, inv.x * w, inv.y * h, Math.max(2.2, w / 260), inv.kind || 1, state.invaderPhase || 0);
+      drawPixelInvader(ctx, inv.x * w, inv.y * h, Math.max(2.2, w / 260), inv.kind || 1, state.invaderPhase || 0, inv.health || 3);
+    }
+    for (const exp of state.explosions || []) {
+      drawInvaderExplosion(ctx, exp, w, h, Math.max(2.2, w / 260));
     }
     if (state.ufo && state.ufo.alive) {
       drawBonusUFO(ctx, state.ufo.x * w, state.ufo.y * h, Math.max(2.4, w / 245));
@@ -517,7 +537,7 @@
     } else if (status === "paused") {
       drawInvadersOverlay(ctx, w, h, "PAUSED", "P OR BUTTON TO RESUME");
     } else if (status === "game-over") {
-      drawInvadersOverlay(ctx, w, h, "GAME OVER", `FINAL SCORE ${padScore(state.score || 0)}`);
+      drawInvadersGameOver(ctx, w, h, state);
     }
 
     ctx.save();
@@ -530,7 +550,7 @@
     drawScanlines(ctx, w, h);
   }
 
-  function drawPixelInvader(ctx, x, y, unit, kind, phase) {
+  function invaderSprite(kind) {
     const frames = {
       1: [
         "00111100",
@@ -557,9 +577,13 @@
         "01000010",
       ],
     };
-    const sprite = frames[kind] || frames[1];
+    return frames[kind] || frames[1];
+  }
+
+  function drawPixelInvader(ctx, x, y, unit, kind, phase, health) {
+    const sprite = invaderSprite(kind);
     const wiggle = phase % 16 < 8 ? 1 : -1;
-    ctx.fillStyle = kind === 3 ? "#fef08a" : kind === 2 ? "#7dfc8f" : "#67e8f9";
+    ctx.fillStyle = invaderColour(kind, health);
     const rows = sprite.length;
     const cols = sprite[0].length;
     const left = x - (cols * unit) / 2 + wiggle;
@@ -569,6 +593,50 @@
         if (sprite[row][col] === "1") ctx.fillRect(left + col * unit, top + row * unit, unit, unit);
       }
     }
+  }
+
+  function invaderColour(kind, health) {
+    if (health <= 1) return "#ef4444";
+    if (health === 2) return "#fb923c";
+    return kind === 3 ? "#fef08a" : kind === 2 ? "#7dfc8f" : "#67e8f9";
+  }
+
+  function drawInvaderExplosion(ctx, exp, w, h, unit) {
+    const sprite = invaderSprite(exp.kind || 1);
+    const age = Math.max(0, exp.age || 0);
+    const life = 0.85;
+    const alpha = clamp(1 - age / life, 0, 1);
+    const seed = hashString(exp.id || `${exp.x}:${exp.y}:${exp.kind}`);
+    let n = seed >>> 0;
+    const rnd = () => {
+      n = (1664525 * n + 1013904223) >>> 0;
+      return n / 4294967296;
+    };
+    const rows = sprite.length;
+    const cols = sprite[0].length;
+    const cx = (exp.x || 0) * w;
+    const cy = (exp.y || 0) * h;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    for (let row = 0; row < rows; row += 1) {
+      for (let col = 0; col < cols; col += 1) {
+        if (sprite[row][col] !== "1") continue;
+        const angle = rnd() * Math.PI * 2;
+        const speed = 34 + rnd() * 74;
+        const spin = (rnd() - 0.5) * 10;
+        const ox = (col - cols / 2) * unit;
+        const oy = (row - rows / 2) * unit;
+        const x = cx + ox + Math.cos(angle) * speed * age;
+        const y = cy + oy + Math.sin(angle) * speed * age + 28 * age * age;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(spin * age);
+        ctx.fillStyle = rnd() > 0.42 ? "#fef08a" : "#ef4444";
+        ctx.fillRect(-unit / 2, -unit / 2, unit, unit);
+        ctx.restore();
+      }
+    }
+    ctx.restore();
   }
 
   function drawPlayerCannon(ctx, x, y, unit, lives) {
@@ -707,6 +775,87 @@
     ctx.restore();
   }
 
+  function drawInvadersGameOver(ctx, w, h, state) {
+    const x = w * 0.17;
+    const y = h * 0.13;
+    const width = w * 0.66;
+    const height = h * 0.72;
+    ctx.save();
+    ctx.fillStyle = "rgba(0, 0, 0, .86)";
+    ctx.fillRect(x, y, width, height);
+    ctx.strokeStyle = "#7dfc8f";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x, y, width, height);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    ctx.font = `${Math.max(20, Math.floor(w / 26))}px Menlo, Consolas, monospace`;
+    ctx.fillStyle = "#fb7185";
+    ctx.fillText("GAME OVER", w / 2, y + 16);
+    ctx.font = `${Math.max(12, Math.floor(w / 58))}px Menlo, Consolas, monospace`;
+    ctx.fillStyle = "#fef08a";
+    ctx.fillText(`FINAL SCORE ${padScore(state.score || 0)}`, w / 2, y + 58);
+
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#86efac";
+    ctx.fillText("RANK", x + 34, y + 100);
+    ctx.fillText("PILOT", x + width * 0.28, y + 100);
+    ctx.fillText("SCORE", x + width * 0.56, y + 100);
+    ctx.fillText("WAVE", x + width * 0.78, y + 100);
+    const scores = (state.leaderboard || []).slice(0, 10);
+    if (!scores.length) {
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText("NO SCORES YET", x + 34, y + 132);
+    }
+    scores.forEach((entry, index) => {
+      const rowY = y + 132 + index * 24;
+      ctx.fillStyle = entry.name === state.player && entry.score === state.score ? "#fef08a" : "#bbf7d0";
+      ctx.fillText(String(index + 1).padStart(2, "0"), x + 42, rowY);
+      ctx.fillText(String(entry.name || "---").slice(0, 12), x + width * 0.28, rowY);
+      ctx.fillText(padScore(entry.score || 0), x + width * 0.56, rowY);
+      ctx.fillText(String(entry.wave || 1), x + width * 0.80, rowY);
+    });
+
+    const buttons = invadersGameOverButtons(w, h);
+    drawArcadeButton(ctx, buttons.start, "START NEW GAME", "#7dfc8f");
+    drawArcadeButton(ctx, buttons.exit, "EXIT", "#fef08a");
+    ctx.restore();
+  }
+
+  function invadersGameOverButtons(w, h) {
+    const bw = Math.min(220, w * 0.24);
+    const bh = 36;
+    const y = h * 0.78;
+    return {
+      start: { x: w / 2 - bw - 12, y, w: bw, h: bh },
+      exit: { x: w / 2 + 12, y, w: bw, h: bh },
+    };
+  }
+
+  function drawArcadeButton(ctx, box, label, colour) {
+    ctx.strokeStyle = colour;
+    ctx.fillStyle = "rgba(0, 0, 0, .9)";
+    ctx.lineWidth = 2;
+    ctx.fillRect(box.x, box.y, box.w, box.h);
+    ctx.strokeRect(box.x, box.y, box.w, box.h);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = "12px Menlo, Consolas, monospace";
+    ctx.fillStyle = colour;
+    ctx.fillText(label, box.x + box.w / 2, box.y + box.h / 2);
+  }
+
+  function invadersGameOverActionAt(position, canvas) {
+    const rect = canvas.getBoundingClientRect();
+    const buttons = invadersGameOverButtons(rect.width, rect.height);
+    if (pointInBox(position, buttons.start)) return "start";
+    if (pointInBox(position, buttons.exit)) return "exit";
+    return "";
+  }
+
+  function pointInBox(point, box) {
+    return point.x >= box.x && point.x <= box.x + box.w && point.y >= box.y && point.y <= box.y + box.h;
+  }
+
   function drawStarNoise(ctx, w, h) {
     ctx.fillStyle = "rgba(125, 252, 143, .35)";
     for (let i = 0; i < 55; i += 1) {
@@ -728,6 +877,15 @@
 
   function padScore(score) {
     return String(score).padStart(5, "0");
+  }
+
+  function hashString(value) {
+    let hash = 2166136261;
+    for (let i = 0; i < value.length; i += 1) {
+      hash ^= value.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    return hash >>> 0;
   }
 
   function nearestNode(state, position, canvas) {

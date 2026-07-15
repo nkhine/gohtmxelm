@@ -26,10 +26,11 @@ templ InvadersExample(state invaders.State) {
 				<div class="invaders-canvas-shell">
 					@invadersCanvas()
 				</div>
-				@InvadersFragment(state)
 			</div>
 
 			<div class="invaders-side">
+				@InvadersFragment(state)
+
 				<div
 					id="invaders-datastar"
 					class="datastar-live invaders-datastar"
@@ -48,10 +49,6 @@ templ InvadersExample(state invaders.State) {
 					<p class="fiveway-line" data-text="'pilot: ' + ($invadersPlayer || 'INSERT NAME')">pilot: INSERT NAME</p>
 					<p class="fiveway-line" data-text="'last: ' + $invadersAction + ' via ' + $invadersSource">last: opening stream</p>
 				</div>
-
-				<div class="elm-island invaders-elm" data-elm-module="Invaders" data-island-id="invaders-elm" data-props="{}"></div>
-
-				@InvadersLeaderboard(state.Leaderboard)
 			</div>
 		</div>
 	</section>
@@ -70,11 +67,19 @@ templ InvadersFragment(state invaders.State) {
 			<button class="btn-htmx" type="submit">{ startButtonLabel(state.Status) }</button>
 		</form>
 		<div class="fiveway-controls invaders-controls">
-			<button class="btn-htmx" hx-post="/api/invaders/command?action=toggle&source=htmx" hx-swap="none">{ pauseButtonLabel(state.Status) }</button>
-			<button class="btn-datastar" hx-post="/api/invaders/command?action=fire&source=htmx" hx-swap="none">HTMX fire</button>
-			<button class="btn-datastar" hx-post="/api/invaders/command?action=charge&source=htmx" hx-swap="none" disabled?={ state.Charges == 0 }>Charge ({ fmt.Sprint(state.Charges) })</button>
-			<button class="btn-datastar" hx-post="/api/invaders/command?action=nuke&source=htmx" hx-swap="none" disabled?={ state.Nukes == 0 }>Nuke ({ fmt.Sprint(state.Nukes) })</button>
-			<button class="btn-htmx secondary" hx-post="/api/invaders/command?action=reset&source=htmx" hx-swap="none">HTMX reset</button>
+			<button class="btn-htmx" type="button" hx-post="/api/invaders/command?action=toggle&source=htmx" hx-swap="none">{ pauseButtonLabel(state.Status) }</button>
+			<button class="btn-datastar" type="button" hx-post="/api/invaders/command?action=fire&source=htmx" hx-swap="none">Fire</button>
+			<div class="invaders-specials" aria-label="Special weapons">
+				<button class="btn-datastar invaders-key-button" type="button" title="Deploy charge weapon" hx-post="/api/invaders/command?action=charge&source=htmx" hx-swap="none" disabled?={ state.Charges == 0 }>
+					<span>C</span>
+					<small>{ fmt.Sprint(state.Charges) }</small>
+				</button>
+				<button class="btn-datastar invaders-key-button danger" type="button" title="Deploy nuclear option" hx-post="/api/invaders/command?action=nuke&source=htmx" hx-swap="none" disabled?={ state.Nukes == 0 }>
+					<span>N</span>
+					<small>{ fmt.Sprint(state.Nukes) }</small>
+				</button>
+			</div>
+			<button class="btn-htmx secondary" type="button" hx-post="/api/invaders/command?action=reset&source=htmx" hx-swap="none">Reset</button>
 		</div>
 		<dl class="invaders-facts">
 			<div><dt>Score</dt><dd>{ fmt.Sprint(state.Score) }</dd></div>
