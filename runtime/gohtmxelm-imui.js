@@ -154,7 +154,7 @@ class GoHTMXElmIMUIRuntime {
     const events = ["pointerdown", "pointermove", "pointerup", "pointercancel", "wheel", "keydown", "keyup", "focus", "blur"];
     events.forEach((name) => {
       const handler = (event) => this.handleInput(record, event);
-      record.canvas.addEventListener(name, handler, { passive: name !== "wheel" });
+      record.canvas.addEventListener(name, handler, { passive: name !== "wheel" && name !== "keydown" && name !== "keyup" });
       record.cleanup.push(() => record.canvas.removeEventListener(name, handler));
     });
   }
@@ -163,6 +163,9 @@ class GoHTMXElmIMUIRuntime {
     const input = this.normaliseInput(record, event);
     if (!input) return;
     if (event.type === "wheel") event.preventDefault();
+    if (typeof KeyboardEvent !== "undefined" && event instanceof KeyboardEvent && isCanvasControlKey(event)) {
+      event.preventDefault();
+    }
     record.module.input?.(record.model, input, this.api(record));
   }
 
@@ -312,6 +315,10 @@ class GoHTMXElmIMUIRuntime {
   log(message) {
     if (this.config.debug) console.debug(`[gohtmxelm-imui] ${message}`);
   }
+}
+
+function isCanvasControlKey(event) {
+  return event.key === " " || event.key === "Spacebar" || event.key.startsWith("Arrow");
 }
 
 function imuiConfigFromScript() {

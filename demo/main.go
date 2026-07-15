@@ -21,6 +21,7 @@ import (
 
 	"github.com/nkhine/gohtmxelm"
 	"github.com/nkhine/gohtmxelm/demo/internal/butterfly"
+	"github.com/nkhine/gohtmxelm/demo/internal/invaders"
 	"github.com/nkhine/gohtmxelm/demo/internal/lattice"
 	"github.com/nkhine/gohtmxelm/demo/internal/localize"
 	"github.com/nkhine/gohtmxelm/demo/internal/localsso"
@@ -60,6 +61,8 @@ func main() {
 
 	lat := lattice.New()
 	bfly := butterfly.New(time.Now)
+	inv := invaders.New(time.Now, invadersScorePath())
+	go inv.Run(ctx.Done())
 	stmt := statement.New(time.Now)
 	locales := localize.MustStore()
 	sso := localsso.New()
@@ -184,6 +187,14 @@ func main() {
 			Description: "HTMX, Datastar, Elm, and IMUI drive one animated canvas.",
 			Render: func(stopwatch.Snapshot) templ.Component {
 				return components.ButterflyExample(bfly.Snapshot())
+			},
+		},
+		{
+			Slug:        "invaders",
+			Title:       "Space invaders arcade",
+			Description: "Go-scored arcade game with IMUI, HTMX, Datastar, Elm, and a persisted league table.",
+			Render: func(stopwatch.Snapshot) templ.Component {
+				return components.InvadersExample(inv.Snapshot())
 			},
 		},
 	}
@@ -554,6 +565,43 @@ func main() {
 		)
 	})
 
+	// ── Space invaders IMUI example ──────────────────────────────────────
+	// Go owns score, lives, waves, collision state, and the persisted league
+	// table. IMUI renders at browser frame rate from snapshots.
+	r.Get("/api/invaders/fragment", func(w http.ResponseWriter, r *http.Request) {
+		if err := components.InvadersFragment(inv.Snapshot()).Render(r.Context(), w); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
+	})
+	r.Get("/api/invaders/leaderboard", func(w http.ResponseWriter, r *http.Request) {
+		if err := components.InvadersLeaderboard(inv.Snapshot().Leaderboard).Render(r.Context(), w); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
+	})
+	r.Post("/api/invaders/command", func(w http.ResponseWriter, r *http.Request) {
+		cmd, err := parseInvadersCommand(r)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		inv.Apply(cmd)
+		w.WriteHeader(http.StatusNoContent)
+	})
+	r.Get("/api/invaders/stream", func(w http.ResponseWriter, r *http.Request) {
+		stream, err := gohtmxelm.NewStream(w, r)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		patch := func(s *gohtmxelm.Stream, state invaders.State) error {
+			return s.PatchSignals(invadersSignals(state))
+		}
+		_ = gohtmxelm.Serve(stream, inv.Events(),
+			func(s *gohtmxelm.Stream) error { return patch(s, inv.Snapshot()) },
+			func(s *gohtmxelm.Stream, state invaders.State) error { return patch(s, state) },
+		)
+	})
+
 	// Single multiplexed broker stream. The browser broker holds one EventSource
 	// open per source; carrying every domain's events on one connection keeps
 	// the page well under the ~6-connection HTTP/1.1 limit even when several
@@ -583,6 +631,8 @@ func main() {
 		defer lat.Events().Unsubscribe(latticeCh)
 		butterflyCh := bfly.Events().Subscribe()
 		defer bfly.Events().Unsubscribe(butterflyCh)
+		invadersCh := inv.Events().Subscribe()
+		defer inv.Events().Unsubscribe(invadersCh)
 
 		// Hydrate every domain on connect.
 		for _, state := range kv.AllStates() {
@@ -597,6 +647,7 @@ func main() {
 		_ = stream.Send("auth-presence", authPresence.Snapshot())
 		_ = stream.Send("lattice-state", lat.Snapshot())
 		_ = stream.Send("butterfly-state", bfly.Snapshot())
+		_ = stream.Send("invaders-state", inv.Snapshot())
 
 		for {
 			select {
@@ -647,6 +698,13 @@ func main() {
 					return
 				}
 				if stream.Send("butterfly-state", state) != nil {
+					return
+				}
+			case state, ok := <-invadersCh:
+				if !ok {
+					return
+				}
+				if stream.Send("invaders-state", state) != nil {
 					return
 				}
 			case <-stream.Done():
@@ -1062,6 +1120,22 @@ func butterflySignals(state butterfly.State) map[string]any {
 	}
 }
 
+func invadersSignals(state invaders.State) map[string]any {
+	return map[string]any{
+		"invadersSeq":     state.Seq,
+		"invadersScore":   state.Score,
+		"invadersLives":   state.Lives,
+		"invadersWave":    state.Wave,
+		"invadersStatus":  state.Status,
+		"invadersPlayer":  state.Player,
+		"invadersWeapon":  state.WeaponName,
+		"invadersCharges": state.Charges,
+		"invadersNukes":   state.Nukes,
+		"invadersAction":  state.LastAction,
+		"invadersSource":  state.LastSource,
+	}
+}
+
 func parseLatticeCommand(r *http.Request) (lattice.Command, error) {
 	if strings.Contains(r.Header.Get("Content-Type"), "application/json") {
 		var body struct {
@@ -1090,6 +1164,44 @@ func parseLatticeCommand(r *http.Request) (lattice.Command, error) {
 	}
 	if cmd.Action == "" {
 		return lattice.Command{}, fmt.Errorf("action required")
+	}
+	return cmd, nil
+}
+
+func parseInvadersCommand(r *http.Request) (invaders.Command, error) {
+	if strings.Contains(r.Header.Get("Content-Type"), "application/json") {
+		var body struct {
+			Command invaders.Command `json:"command"`
+			Action  string           `json:"action"`
+			Source  string           `json:"source"`
+			Name    string           `json:"name"`
+			Dir     string           `json:"dir"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			return invaders.Command{}, err
+		}
+		if body.Command.Action != "" {
+			return body.Command, nil
+		}
+		return invaders.Command{Action: body.Action, Source: body.Source, Name: body.Name, Dir: body.Dir}, nil
+	}
+	cmd := invaders.Command{
+		Action: r.URL.Query().Get("action"),
+		Source: r.URL.Query().Get("source"),
+		Name:   r.URL.Query().Get("name"),
+		Dir:    r.URL.Query().Get("dir"),
+	}
+	if cmd.Action == "" {
+		cmd.Action = r.FormValue("action")
+		cmd.Source = r.FormValue("source")
+		cmd.Name = r.FormValue("name")
+		cmd.Dir = r.FormValue("dir")
+	}
+	if cmd.Name == "" {
+		cmd.Name = r.FormValue("name")
+	}
+	if cmd.Action == "" {
+		return invaders.Command{}, fmt.Errorf("action required")
 	}
 	return cmd, nil
 }
@@ -1140,6 +1252,16 @@ func parseButterflyCommand(r *http.Request) (butterfly.Command, error) {
 		return butterfly.Command{}, fmt.Errorf("action required")
 	}
 	return cmd, nil
+}
+
+func invadersScorePath() string {
+	if value := os.Getenv("GOHTMXELM_INVADERS_SCORES"); value != "" {
+		return value
+	}
+	if dir, err := os.UserCacheDir(); err == nil && dir != "" {
+		return dir + "/gohtmxelm/invaders-league.json"
+	}
+	return "invaders-league.json"
 }
 
 // parseStoreBody reads key, value, source, and optional version from either a

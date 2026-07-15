@@ -11,6 +11,7 @@
 (function () {
   const storeVersions = new Map();
   let storeSeq = 0;
+  let invadersFragmentKey = "";
 
   // ── Route Elm state writes to the right endpoint ──────────────────────────
   // The host maps shared-state keys to server endpoints. "statementRange" is a
@@ -20,6 +21,7 @@
     if (key === "statementRange") return postRange(value);
     if (key === "latticeCommand") return postLatticeCommand(value, source);
     if (key === "butterflyCommand") return postButterflyCommand(value, source);
+    if (key === "invadersCommand") return postInvadersCommand(value, source);
     const body = typeof value === "string" ? value : JSON.stringify(value);
     const version = storeVersions.get(key) || 0;
     log("elm", "go", `STATE_SET ${key} from ${source}`);
@@ -85,6 +87,22 @@
     }).catch((err) => console.warn("butterfly command failed", err));
   }
 
+  function postInvadersCommand(value, source) {
+    let command;
+    try {
+      command = typeof value === "string" ? JSON.parse(value) : value;
+    } catch (err) {
+      return console.warn("invalid invadersCommand payload", value, err);
+    }
+    command.source = "elm";
+    log("elm", "go", `invaders ${command.action || "command"} from ${source}`);
+    fetch("/api/invaders/command", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ command }),
+    }).catch((err) => console.warn("invaders command failed", err));
+  }
+
   // ── React to forwarded SSE ────────────────────────────────────────────────
   document.addEventListener("gohtmxelm:sse", (e) => {
     const { event, data } = e.detail;
@@ -95,6 +113,7 @@
     if (event === "auth-presence") return applyAuthPresence(data);
     if (event === "lattice-state") return applyLattice(data);
     if (event === "butterfly-state") return applyButterfly(data);
+    if (event === "invaders-state") return applyInvaders(data);
   });
 
   function applyLattice(data) {
@@ -107,6 +126,16 @@
     if (!data || typeof data !== "object") return;
     log("sse", "htmx", `BUTTERFLY seq=${data.seq} palette=${data.palette?.name || "?"}`);
     if (window.htmx) window.htmx.trigger(document.body, "butterfly-change");
+  }
+
+  function applyInvaders(data) {
+    if (!data || typeof data !== "object") return;
+    const key = [data.status, data.player, data.score, data.lives, data.wave, data.weaponName, data.charges, data.nukes, data.lastAction, data.lastSource].join("|");
+    if (key !== invadersFragmentKey) {
+      invadersFragmentKey = key;
+      log("sse", "htmx", `INVADERS seq=${data.seq} score=${data.score || 0} lives=${data.lives ?? "?"}`);
+      if (window.htmx) window.htmx.trigger(document.body, "invaders-change");
+    }
   }
 
   function applyAuthPresence(data) {
@@ -351,6 +380,354 @@
         if (model.state?.flying) api.invalidate();
       },
     });
+    window.GoHTMXElmIMUI.register("ArcadeInvaders", {
+      init() {
+        return { state: null, keys: new Set(), lastMove: "", lastFire: 0, explosionSeq: 0, explosion: [] };
+      },
+      event(model, event, api) {
+        if (event.name !== "invaders-state") return;
+        const next = event.data;
+        if (next?.status === "game-over" && next?.lastAction === "ship hit" && model.explosionSeq !== next.seq) {
+          model.explosionSeq = next.seq;
+          model.explosion = makeShipExplosion(next.shipX || 0.5, 0.88, next.seq || 1);
+        }
+        model.state = event.data;
+        api.invalidate();
+      },
+      input(model, input, api) {
+        if (input.type === "pointerup") {
+          api.canvas.focus();
+          if (!model.state || model.state.status !== "playing") {
+            const name = document.getElementById("invaders-player")?.value || "";
+            api.command({ action: "start", source: "imui", name });
+          } else {
+            fireInvaderLaser(model, api);
+          }
+        }
+        if (input.type === "keydown") {
+          const key = input.key || "";
+          if (["ArrowLeft", "ArrowRight", "a", "A", "d", "D", " "].includes(key)) {
+            input.preventDefault?.();
+          }
+          if (key === "Enter") {
+            const name = document.getElementById("invaders-player")?.value || "";
+            api.command({ action: "start", source: "imui", name });
+          }
+          if (key === "p" || key === "P") api.command({ action: "toggle", source: "imui" });
+          if (key === " " || key === "f" || key === "F") fireInvaderLaser(model, api);
+          if (key === "b" || key === "B") api.command({ action: "charge", source: "imui" });
+          if (key === "n" || key === "N") api.command({ action: "nuke", source: "imui" });
+          if (key === "ArrowLeft" || key === "a" || key === "A") {
+            model.keys.add("left");
+            setInvaderMove(model, api);
+          }
+          if (key === "ArrowRight" || key === "d" || key === "D") {
+            model.keys.add("right");
+            setInvaderMove(model, api);
+          }
+        }
+        if (input.type === "keyup") {
+          const key = input.key || "";
+          if (key === "ArrowLeft" || key === "a" || key === "A") {
+            model.keys.delete("left");
+            setInvaderMove(model, api);
+          }
+          if (key === "ArrowRight" || key === "d" || key === "D") {
+            model.keys.delete("right");
+            setInvaderMove(model, api);
+          }
+        }
+      },
+      draw(model, api) {
+        drawInvaders(model, api);
+        if (model.state?.status === "playing" || model.explosion?.length) api.invalidate();
+      },
+    });
+  }
+
+  function setInvaderMove(model, api) {
+    const dir = model.keys.has("left") && !model.keys.has("right")
+      ? "left"
+      : model.keys.has("right") && !model.keys.has("left")
+        ? "right"
+        : "";
+    if (dir === model.lastMove) return;
+    model.lastMove = dir;
+    api.command(dir ? { action: "move", source: "imui", dir } : { action: "stop", source: "imui" });
+  }
+
+  function fireInvaderLaser(model, api) {
+    const now = performance.now();
+    if (now - model.lastFire < 180) return;
+    model.lastFire = now;
+    api.command({ action: "fire", source: "imui" });
+  }
+
+  function drawInvaders(model, api) {
+    const { ctx, canvas, dpr } = api;
+    const w = canvas.width / dpr;
+    const h = canvas.height / dpr;
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, w, h);
+    drawStarNoise(ctx, w, h);
+
+    const state = model.state;
+    ctx.save();
+    ctx.textBaseline = "top";
+    ctx.font = `${Math.max(12, Math.floor(w / 58))}px Menlo, Consolas, monospace`;
+    ctx.fillStyle = "#fef08a";
+    ctx.fillText(`SCORE ${padScore(state?.score || 0)}`, 18, 14);
+    ctx.textAlign = "center";
+    ctx.fillText(`WAVE ${state?.wave || 1}`, w / 2, 14);
+    ctx.textAlign = "right";
+    ctx.fillText(`LIVES ${state?.lives ?? 3}`, w - 18, 14);
+    ctx.restore();
+
+    if (!state) {
+      drawInvadersOverlay(ctx, w, h, "WAITING FOR INVADERS-STATE", "OPENING SSE STREAM");
+      drawScanlines(ctx, w, h);
+      return;
+    }
+
+    for (const inv of state.invaders || []) {
+      if (!inv.alive) continue;
+      drawPixelInvader(ctx, inv.x * w, inv.y * h, Math.max(2.2, w / 260), inv.kind || 1, state.invaderPhase || 0);
+    }
+    if (state.ufo && state.ufo.alive) {
+      drawBonusUFO(ctx, state.ufo.x * w, state.ufo.y * h, Math.max(2.4, w / 245));
+    }
+    for (const b of state.shields || []) {
+      if ((b.health || 0) <= 0) continue;
+      const alpha = 0.28 + (b.health / 3) * 0.72;
+      ctx.fillStyle = `rgba(125, 252, 143, ${alpha})`;
+      ctx.fillRect(b.x * w - w * 0.009, b.y * h - h * 0.008, w * 0.018, h * 0.016);
+    }
+    for (const shot of state.playerShots || []) drawLaser(ctx, shot.x * w, shot.y * h, -1, shotColour(shot), shot);
+    for (const shot of state.enemyShots || []) drawLaser(ctx, shot.x * w, shot.y * h, 1, "#fb7185", shot);
+    if (state.status === "game-over" && state.lastAction === "ship hit") {
+      drawShipExplosion(ctx, model, w, h, Math.max(2.4, w / 240));
+    } else {
+      drawPlayerCannon(ctx, state.shipX * w, h * 0.88, Math.max(2.4, w / 240), state.lives);
+    }
+
+    const status = state.status || "ready";
+    if (status === "ready" || status === "name-required") {
+      drawInvadersOverlay(ctx, w, h, "INSERT PLAYER NAME", "ENTER OR CLICK TO START");
+    } else if (status === "paused") {
+      drawInvadersOverlay(ctx, w, h, "PAUSED", "P OR BUTTON TO RESUME");
+    } else if (status === "game-over") {
+      drawInvadersOverlay(ctx, w, h, "GAME OVER", `FINAL SCORE ${padScore(state.score || 0)}`);
+    }
+
+    ctx.save();
+    ctx.textAlign = "left";
+    ctx.textBaseline = "bottom";
+    ctx.font = `${Math.max(10, Math.floor(w / 76))}px Menlo, Consolas, monospace`;
+    ctx.fillStyle = "#86efac";
+    ctx.fillText(`IMUI: arrows/A-D move, space fires, B charge (${state.charges || 0}), N nuke (${state.nukes || 0}), P pauses`, 18, h - 14);
+    ctx.restore();
+    drawScanlines(ctx, w, h);
+  }
+
+  function drawPixelInvader(ctx, x, y, unit, kind, phase) {
+    const frames = {
+      1: [
+        "00111100",
+        "11111111",
+        "11011011",
+        "11111111",
+        "00100100",
+        "01000010",
+      ],
+      2: [
+        "01000010",
+        "00100100",
+        "01111110",
+        "11011011",
+        "11111111",
+        "10100101",
+      ],
+      3: [
+        "00011000",
+        "00111100",
+        "01111110",
+        "11011011",
+        "01111110",
+        "01000010",
+      ],
+    };
+    const sprite = frames[kind] || frames[1];
+    const wiggle = phase % 16 < 8 ? 1 : -1;
+    ctx.fillStyle = kind === 3 ? "#fef08a" : kind === 2 ? "#7dfc8f" : "#67e8f9";
+    const rows = sprite.length;
+    const cols = sprite[0].length;
+    const left = x - (cols * unit) / 2 + wiggle;
+    const top = y - (rows * unit) / 2;
+    for (let row = 0; row < rows; row += 1) {
+      for (let col = 0; col < cols; col += 1) {
+        if (sprite[row][col] === "1") ctx.fillRect(left + col * unit, top + row * unit, unit, unit);
+      }
+    }
+  }
+
+  function drawPlayerCannon(ctx, x, y, unit, lives) {
+    ctx.fillStyle = shipColour(lives);
+    const rows = [
+      "0001000",
+      "0011100",
+      "1111111",
+      "1111111",
+    ];
+    const left = x - (rows[0].length * unit) / 2;
+    const top = y - rows.length * unit;
+    for (let row = 0; row < rows.length; row += 1) {
+      for (let col = 0; col < rows[row].length; col += 1) {
+        if (rows[row][col] === "1") ctx.fillRect(left + col * unit, top + row * unit, unit, unit);
+      }
+    }
+  }
+
+  function shipColour(lives) {
+    if (lives >= 3) return "#7dfc8f";
+    if (lives === 2) return "#facc15";
+    if (lives === 1) return "#fb923c";
+    return "#ef4444";
+  }
+
+  function makeShipExplosion(shipX, shipY, seed) {
+    const bits = [];
+    let n = (seed || 1) >>> 0;
+    const rnd = () => {
+      n = (1664525 * n + 1013904223) >>> 0;
+      return n / 4294967296;
+    };
+    const sprite = [
+      "0001000",
+      "0011100",
+      "1111111",
+      "1111111",
+    ];
+    for (let row = 0; row < sprite.length; row += 1) {
+      for (let col = 0; col < sprite[row].length; col += 1) {
+        if (sprite[row][col] !== "1") continue;
+        const angle = rnd() * Math.PI * 2;
+        const speed = 0.08 + rnd() * 0.18;
+        bits.push({
+          x: shipX + (col - 3) * 0.006,
+          y: shipY - (sprite.length - row) * 0.007,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 0.05,
+          spin: (rnd() - 0.5) * 8,
+          colour: rnd() > 0.45 ? "#ef4444" : "#fef08a",
+          born: performance.now(),
+        });
+      }
+    }
+    return bits;
+  }
+
+  function drawShipExplosion(ctx, model, w, h, unit) {
+    const now = performance.now();
+    model.explosion = (model.explosion || []).filter((bit) => now - bit.born < 1800);
+    for (const bit of model.explosion) {
+      const age = (now - bit.born) / 1000;
+      const x = (bit.x + bit.vx * age) * w;
+      const y = (bit.y + bit.vy * age + 0.18 * age * age) * h;
+      const alpha = clamp(1 - age / 1.8, 0, 1);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(bit.spin * age);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = bit.colour;
+      ctx.fillRect(-unit / 2, -unit / 2, unit, unit);
+      ctx.restore();
+    }
+  }
+
+  function drawBonusUFO(ctx, x, y, unit) {
+    const rows = [
+      "00111100",
+      "01111110",
+      "11111111",
+      "10111101",
+      "01011010",
+    ];
+    ctx.fillStyle = "#fb7185";
+    const left = x - (rows[0].length * unit) / 2;
+    const top = y - (rows.length * unit) / 2;
+    for (let row = 0; row < rows.length; row += 1) {
+      for (let col = 0; col < rows[row].length; col += 1) {
+        if (rows[row][col] === "1") ctx.fillRect(left + col * unit, top + row * unit, unit, unit);
+      }
+    }
+    ctx.fillStyle = "#fef08a";
+    ctx.fillRect(left + unit * 2, top - unit * 1.2, unit * 4, unit);
+  }
+
+  function shotColour(shot) {
+    if (shot.kind === "charge") return "#38bdf8";
+    if (shot.kind === "ray") return "#fef08a";
+    return "#fef08a";
+  }
+
+  function drawLaser(ctx, x, y, dir, color, shot = {}) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = shot.kind === "charge" ? 8 : shot.kind === "ray" ? 6 : 3;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x, y + dir * (shot.kind === "charge" ? 24 : 14));
+    ctx.stroke();
+    if (shot.kind === "charge") {
+      ctx.save();
+      ctx.globalAlpha = 0.35;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(x, y + dir * 24, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawInvadersOverlay(ctx, w, h, title, subtitle) {
+    ctx.save();
+    ctx.fillStyle = "rgba(0, 0, 0, .72)";
+    ctx.fillRect(w * 0.18, h * 0.38, w * 0.64, h * 0.18);
+    ctx.strokeStyle = "#7dfc8f";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(w * 0.18, h * 0.38, w * 0.64, h * 0.18);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `${Math.max(18, Math.floor(w / 28))}px Menlo, Consolas, monospace`;
+    ctx.fillStyle = "#7dfc8f";
+    ctx.fillText(title, w / 2, h * 0.445);
+    ctx.font = `${Math.max(11, Math.floor(w / 58))}px Menlo, Consolas, monospace`;
+    ctx.fillStyle = "#fef08a";
+    ctx.fillText(subtitle, w / 2, h * 0.505);
+    ctx.restore();
+  }
+
+  function drawStarNoise(ctx, w, h) {
+    ctx.fillStyle = "rgba(125, 252, 143, .35)";
+    for (let i = 0; i < 55; i += 1) {
+      const x = (i * 97) % Math.max(1, w);
+      const y = 52 + ((i * 53) % Math.max(1, h - 110));
+      ctx.fillRect(x, y, 1, 1);
+    }
+  }
+
+  function drawScanlines(ctx, w, h) {
+    ctx.save();
+    ctx.fillStyle = "rgba(22, 163, 74, .055)";
+    for (let y = 0; y < h; y += 4) ctx.fillRect(0, y, w, 1);
+    ctx.strokeStyle = "rgba(125, 252, 143, .22)";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(8, 8, w - 16, h - 16);
+    ctx.restore();
+  }
+
+  function padScore(score) {
+    return String(score).padStart(5, "0");
   }
 
   function nearestNode(state, position, canvas) {

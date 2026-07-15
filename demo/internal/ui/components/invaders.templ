@@ -1,0 +1,139 @@
+package components
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/nkhine/gohtmxelm/demo/internal/invaders"
+)
+
+templ InvadersExample(state invaders.State) {
+	<section class="workbench invaders-card" id="example-invaders">
+		<div class="workbench-header invaders-header">
+			<h2 class="workbench-title">Space invaders arcade</h2>
+			<div class="flow-line">
+				<span class="flow-tag flow-go">Go game loop</span>
+				<span>-></span>
+				<span class="flow-tag flow-htmx">HTMX cabinet</span>
+				<span class="flow-tag flow-datastar">Datastar HUD</span>
+				<span class="flow-tag flow-elm">Elm controls</span>
+				<span class="flow-tag flow-imui">IMUI canvas</span>
+			</div>
+		</div>
+
+		<div class="invaders-grid">
+			<div class="invaders-stage">
+				<div class="invaders-canvas-shell">
+					@invadersCanvas()
+				</div>
+				@InvadersFragment(state)
+			</div>
+
+			<div class="invaders-side">
+				<div
+					id="invaders-datastar"
+					class="datastar-live invaders-datastar"
+					data-signals="{invadersSeq: 0, invadersScore: 0, invadersLives: 3, invadersWave: 1, invadersStatus: 'ready', invadersPlayer: '', invadersWeapon: 'single laser', invadersCharges: 0, invadersNukes: 0, invadersAction: 'opening stream', invadersSource: 'go'}"
+					data-init="@get('/api/invaders/stream')">
+					<p class="datastar-note">Datastar live HUD</p>
+					<div class="datastar-stats">
+						<span class="datastar-stat" data-text="'score ' + $invadersScore">score 0</span>
+						<span class="datastar-stat" data-text="$invadersLives + ' lives'">3 lives</span>
+						<span class="datastar-stat" data-text="'wave ' + $invadersWave">wave 1</span>
+						<span class="datastar-stat" data-text="$invadersWeapon">single laser</span>
+						<span class="datastar-stat" data-text="'charge ' + $invadersCharges">charge 0</span>
+						<span class="datastar-stat" data-text="'nuke ' + $invadersNukes">nuke 0</span>
+						<span class="datastar-stat" data-text="$invadersStatus">ready</span>
+					</div>
+					<p class="fiveway-line" data-text="'pilot: ' + ($invadersPlayer || 'INSERT NAME')">pilot: INSERT NAME</p>
+					<p class="fiveway-line" data-text="'last: ' + $invadersAction + ' via ' + $invadersSource">last: opening stream</p>
+				</div>
+
+				<div class="elm-island invaders-elm" data-elm-module="Invaders" data-island-id="invaders-elm" data-props="{}"></div>
+
+				@InvadersLeaderboard(state.Leaderboard)
+			</div>
+		</div>
+	</section>
+}
+
+templ InvadersFragment(state invaders.State) {
+	<div
+		id="invaders-fragment"
+		class="fiveway-fragment invaders-fragment"
+		hx-get="/api/invaders/fragment"
+		hx-trigger="invaders-change from:body"
+		hx-swap="outerHTML">
+		<form class="invaders-start-form" hx-post="/api/invaders/command?action=start&source=htmx" hx-swap="none">
+			<label for="invaders-player">Player</label>
+			<input id="invaders-player" name="name" type="text" maxlength="18" value={ state.Player } placeholder="YOUR NAME" autocomplete="nickname"/>
+			<button class="btn-htmx" type="submit">{ startButtonLabel(state.Status) }</button>
+		</form>
+		<div class="fiveway-controls invaders-controls">
+			<button class="btn-htmx" hx-post="/api/invaders/command?action=toggle&source=htmx" hx-swap="none">{ pauseButtonLabel(state.Status) }</button>
+			<button class="btn-datastar" hx-post="/api/invaders/command?action=fire&source=htmx" hx-swap="none">HTMX fire</button>
+			<button class="btn-datastar" hx-post="/api/invaders/command?action=charge&source=htmx" hx-swap="none" disabled?={ state.Charges == 0 }>Charge ({ fmt.Sprint(state.Charges) })</button>
+			<button class="btn-datastar" hx-post="/api/invaders/command?action=nuke&source=htmx" hx-swap="none" disabled?={ state.Nukes == 0 }>Nuke ({ fmt.Sprint(state.Nukes) })</button>
+			<button class="btn-htmx secondary" hx-post="/api/invaders/command?action=reset&source=htmx" hx-swap="none">HTMX reset</button>
+		</div>
+		<dl class="invaders-facts">
+			<div><dt>Score</dt><dd>{ fmt.Sprint(state.Score) }</dd></div>
+			<div><dt>Lives</dt><dd>{ fmt.Sprint(state.Lives) }</dd></div>
+			<div><dt>Wave</dt><dd>{ fmt.Sprint(state.Wave) }</dd></div>
+			<div><dt>Status</dt><dd>{ strings.ToUpper(state.Status) }</dd></div>
+			<div><dt>Weapon</dt><dd>{ strings.ToUpper(state.WeaponName) }</dd></div>
+			<div><dt>Player</dt><dd>{ playerLabel(state.Player) }</dd></div>
+			<div><dt>Last</dt><dd>{ state.LastAction } via { state.LastSource }</dd></div>
+		</dl>
+	</div>
+}
+
+templ InvadersLeaderboard(scores []invaders.ScoreEntry) {
+	<div
+		id="invaders-leaderboard"
+		class="invaders-leaderboard"
+		hx-get="/api/invaders/leaderboard"
+		hx-trigger="invaders-change from:body"
+		hx-swap="outerHTML">
+		<h3>League table</h3>
+		<table>
+			<thead>
+				<tr><th>#</th><th>pilot</th><th>score</th><th>wave</th></tr>
+			</thead>
+			<tbody>
+				if len(scores) == 0 {
+					<tr><td colspan="4">No scores yet.</td></tr>
+				}
+				for i, s := range scores {
+					<tr>
+						<td>{ fmt.Sprint(i + 1) }</td>
+						<td>{ s.Name }</td>
+						<td>{ formatScore(s.Score) }</td>
+						<td>{ fmt.Sprint(s.Wave) }</td>
+					</tr>
+				}
+			</tbody>
+		</table>
+	</div>
+}
+
+func startButtonLabel(status string) string {
+	if status == "playing" || status == "paused" {
+		return "New game"
+	}
+	return "Start game"
+}
+
+func pauseButtonLabel(status string) string {
+	if status == "playing" {
+		return "HTMX pause"
+	}
+	return "HTMX resume"
+}
+
+func playerLabel(player string) string {
+	if player == "" {
+		return "INSERT NAME"
+	}
+	return player
+}

@@ -313,6 +313,52 @@ templ Shell(title string, active string, nav []ExampleNav, content templpkg.Comp
 				.butterfly-facts dt { color: #9a3412; font-size: .68rem; font-weight: 850; text-transform: uppercase; letter-spacing: .04em; }
 				.butterfly-facts dd { margin: .18rem 0 0; color: #0f172a; font-weight: 750; overflow-wrap: anywhere; }
 				.butterfly-doc { background: #f8fafc; }
+				.invaders-card { background: #050505; border-color: #111827; color: #d1fae5; }
+				.invaders-header { background: #080808; border-bottom-color: #1f2937; }
+				.invaders-header .workbench-title { color: #7dfc8f; font-family: Menlo, Consolas, monospace; text-transform: uppercase; }
+				.invaders-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(19rem, .85fr); gap: 1rem; padding: 1rem; }
+				@media (max-width: 980px) { .invaders-grid { grid-template-columns: 1fr; } }
+				.invaders-stage, .invaders-side { display: grid; gap: .85rem; align-content: start; }
+				.invaders-canvas-shell {
+					border: 1px solid #164e2d; border-radius: 8px; background: #000; padding: .55rem;
+					box-shadow: inset 0 0 0 1px #052e16, 0 0 24px rgba(34,197,94,.18);
+				}
+				.invaders-canvas {
+					display: block; width: 100%; aspect-ratio: 4 / 3; min-height: 22rem; border-radius: 4px;
+					background: #000; outline: none; image-rendering: pixelated;
+				}
+				.invaders-canvas:focus { box-shadow: inset 0 0 0 3px #22c55e; }
+				.invaders-fragment, .invaders-datastar, .invaders-elm, .invaders-leaderboard {
+					border: 1px solid #14532d; border-radius: 6px; background: #020617; color: #bbf7d0; padding: .75rem;
+				}
+				.invaders-datastar { border-color: #16a34a; background: #03120a; }
+				.invaders-elm { border-color: #6d28d9; background: #12061f; min-height: 11rem; }
+				.invaders-elm h3 { margin: 0 0 .5rem; color: #c4b5fd; font-family: Menlo, Consolas, monospace; font-size: .8rem; text-transform: uppercase; }
+				.invaders-elm p { margin: .3rem 0; font-size: .82rem; }
+				.invaders-elm .elm-actions { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .6rem; }
+				.invaders-start-form {
+					display: grid; grid-template-columns: auto minmax(8rem, 1fr) auto; gap: .5rem; align-items: center; margin-bottom: .65rem;
+				}
+				@media (max-width: 680px) { .invaders-start-form { grid-template-columns: 1fr; } }
+				.invaders-start-form label, .invaders-facts dt {
+					color: #86efac; font-family: Menlo, Consolas, monospace; font-size: .7rem; font-weight: 850; text-transform: uppercase;
+				}
+				.invaders-start-form input {
+					min-width: 0; border: 1px solid #166534; border-radius: 4px; background: #000; color: #7dfc8f;
+					padding: .45rem .55rem; font-family: Menlo, Consolas, monospace; text-transform: uppercase;
+				}
+				.invaders-controls .secondary { background: #475569; }
+				.invaders-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .55rem; margin: .65rem 0 0; }
+				@media (max-width: 760px) { .invaders-facts { grid-template-columns: 1fr; } }
+				.invaders-facts div { border: 1px solid #14532d; border-radius: 4px; background: #000; padding: .45rem .55rem; }
+				.invaders-facts dd { margin: .18rem 0 0; color: #fef08a; font-family: Menlo, Consolas, monospace; font-weight: 850; overflow-wrap: anywhere; }
+				.invaders-leaderboard h3 {
+					margin: 0 0 .55rem; color: #fef08a; font-family: Menlo, Consolas, monospace; font-size: .85rem; text-transform: uppercase;
+				}
+				.invaders-leaderboard table { color: #bbf7d0; font-family: Menlo, Consolas, monospace; font-size: .78rem; }
+				.invaders-leaderboard th { color: #86efac; border-bottom-color: #14532d; }
+				.invaders-leaderboard td { border-bottom-color: #052e16; }
+				.invaders-leaderboard tr:first-child td { color: #fef08a; font-weight: 850; }
 				.seed-card { background: linear-gradient(135deg, #f8fafc, #e0f7fb 70%); }
 				.seed-body { padding: 1rem; }
 				.seed-form { display: flex; gap: 1rem; flex-wrap: wrap; align-items: flex-end; margin-bottom: .8rem; }
