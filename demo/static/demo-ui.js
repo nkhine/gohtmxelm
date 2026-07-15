@@ -1081,9 +1081,13 @@
 
   function drawCanyonDefense(model, api) {
     const { ctx, canvas, dpr } = api;
-    const w = canvas.width / dpr;
-    const h = canvas.height / dpr;
+    const size = canvasCSSSize(canvas, dpr);
+    const w = size.width;
+    const h = size.height;
     const state = model.state;
+    const sx = canvas.width / Math.max(1, w);
+    const sy = canvas.height / Math.max(1, h);
+    ctx.setTransform(sx, 0, 0, sy, 0, 0);
     ctx.clearRect(0, 0, w, h);
     const bg = ctx.createLinearGradient(0, 0, 0, h);
     bg.addColorStop(0, "#1c1917");
@@ -1143,7 +1147,7 @@
       ctx.arc(x, y, range, 0, Math.PI * 2);
       ctx.fill();
       ctx.globalAlpha = 1;
-      drawCanyonTowerShape(ctx, tower.kind, x, y, Math.max(0.82, w / 740));
+      drawCanyonTowerShape(ctx, tower.kind, x, y, Math.max(0.82, w / 740), canyonAimAngle(tower, state, path));
       ctx.fillStyle = "#bbf7d0";
       ctx.font = "11px Menlo, Consolas, monospace";
       ctx.textAlign = "center";
@@ -1156,7 +1160,7 @@
       ctx.strokeStyle = shot.kind === "silo" ? "#fb7185" : shot.kind === "aa" ? "#67e8f9" : "#fef08a";
       ctx.lineWidth = shot.kind === "silo" ? 4 : 2;
       ctx.beginPath();
-      ctx.moveTo((shot.x || 0) * w, (shot.y || 0) * h);
+      ctx.moveTo((shot.x2 || shot.x || 0) * w, (shot.y2 || shot.y || 0) * h);
       ctx.lineTo((shot.tx || 0) * w, (shot.ty || 0) * h);
       ctx.stroke();
       ctx.restore();
@@ -1172,7 +1176,6 @@
       ctx.fillRect(x - 16, y - r - 10, 32, 4);
       ctx.fillStyle = hp > 0.55 ? "#84cc16" : hp > 0.25 ? "#facc15" : "#ef4444";
       ctx.fillRect(x - 16, y - r - 10, 32 * hp, 4);
-      ctx.restore();
     }
 
     ctx.save();
@@ -1187,8 +1190,8 @@
     ctx.restore();
 
     const status = state.status || "planning";
-    if (status === "planning") drawInvadersOverlay(ctx, w, h, "CANYON DEFENSE", "PLACE TOWERS, THEN PLAY WAVE");
-    if (status === "paused") drawInvadersOverlay(ctx, w, h, "PAUSED", "SPACE OR P TO RESUME");
+    if (status === "planning") drawCanyonStatusPill(ctx, w, "CANYON DEFENSE", "PLACE TOWERS");
+    if (status === "paused") drawCanyonStatusPill(ctx, w, "PAUSED", "SPACE OR P");
     if (status === "game-over") drawInvadersOverlay(ctx, w, h, "TOWN OVERRUN", `WAVE ${state.wave || 0}`);
     if (status === "victory") drawInvadersOverlay(ctx, w, h, "CANYON HELD", `WAVES ${state.maxWaves || state.wave || 0}`);
 
@@ -1202,72 +1205,212 @@
     drawScanlines(ctx, w, h);
   }
 
-  function drawCanyonTowerShape(ctx, kind, x, y, scale = 1) {
+  function drawCanyonStatusPill(ctx, w, title, subtitle) {
+    ctx.save();
+    const boxW = Math.min(300, w * 0.32);
+    ctx.fillStyle = "rgba(0, 0, 0, .56)";
+    ctx.strokeStyle = "#7dfc8f";
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(w - boxW - 16, 36, boxW, 42);
+    ctx.strokeRect(w - boxW - 16, 36, boxW, 42);
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.font = "14px Menlo, Consolas, monospace";
+    ctx.fillStyle = "#7dfc8f";
+    ctx.fillText(title, w - boxW - 6, 43);
+    ctx.font = "10px Menlo, Consolas, monospace";
+    ctx.fillStyle = "#fef08a";
+    ctx.fillText(subtitle, w - boxW - 6, 61);
+    ctx.restore();
+  }
+
+  function drawCanyonTowerShape(ctx, kind, x, y, scale = 1, angle = -Math.PI / 2) {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(scale, scale);
     ctx.lineWidth = 2;
     ctx.strokeStyle = "#020617";
-    if (kind === "silo") {
-      ctx.fillStyle = "#7f1d1d";
-      roundPath(ctx, -13, -10, 26, 24, 4);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = "#ef4444";
+    ctx.shadowColor = "rgba(0, 0, 0, .55)";
+    ctx.shadowBlur = 6;
+    ctx.shadowOffsetY = 3;
+
+    const colours = canyonTowerColours(kind);
+    ctx.fillStyle = colours.base;
+    roundPath(ctx, -20, 8, 40, 12, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    if (kind === "silo" || kind === "nulificator") {
+      ctx.save();
+      ctx.rotate(angle + Math.PI / 2);
+      ctx.fillStyle = colours.body;
       ctx.beginPath();
       ctx.moveTo(0, -34);
-      ctx.bezierCurveTo(11, -26, 12, -16, 7, -10);
-      ctx.lineTo(-7, -10);
-      ctx.bezierCurveTo(-12, -16, -11, -26, 0, -34);
+      ctx.bezierCurveTo(11, -25, 12, -12, 6, 2);
+      ctx.lineTo(-6, 2);
+      ctx.bezierCurveTo(-12, -12, -11, -25, 0, -34);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = "#fca5a5";
-      ctx.fillRect(-3, -9, 6, 22);
-      ctx.fillStyle = "#991b1b";
-      ctx.fillRect(-18, 12, 36, 7);
-    } else if (kind === "aa") {
-      ctx.fillStyle = "#164e63";
+      ctx.fillStyle = colours.highlight;
+      ctx.fillRect(-3, -19, 6, 18);
+      ctx.fillStyle = colours.accent;
       ctx.beginPath();
-      ctx.arc(0, 3, 14, 0, Math.PI * 2);
+      ctx.moveTo(-14, 2);
+      ctx.lineTo(-4, -6);
+      ctx.lineTo(-5, 5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(14, 2);
+      ctx.lineTo(4, -6);
+      ctx.lineTo(5, 5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    } else if (kind === "aa" || kind === "gauss") {
+      ctx.fillStyle = colours.body;
+      ctx.beginPath();
+      ctx.arc(0, 0, 16, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      ctx.strokeStyle = "#67e8f9";
-      ctx.lineWidth = 5;
+      ctx.save();
+      ctx.rotate(angle);
+      ctx.strokeStyle = colours.accent;
+      ctx.lineCap = "round";
+      ctx.lineWidth = kind === "gauss" ? 7 : 5;
       ctx.beginPath();
-      ctx.moveTo(-7, -1);
-      ctx.lineTo(-24, -22);
-      ctx.moveTo(7, -1);
-      ctx.lineTo(24, -22);
+      ctx.moveTo(4, -6);
+      ctx.lineTo(34, -6);
+      ctx.moveTo(4, 6);
+      ctx.lineTo(34, 6);
       ctx.stroke();
       ctx.strokeStyle = "#020617";
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(-7, -1);
-      ctx.lineTo(-24, -22);
-      ctx.moveTo(7, -1);
-      ctx.lineTo(24, -22);
+      ctx.moveTo(4, -6);
+      ctx.lineTo(34, -6);
+      ctx.moveTo(4, 6);
+      ctx.lineTo(34, 6);
       ctx.stroke();
-      ctx.fillStyle = "#67e8f9";
-      ctx.fillRect(-17, 15, 34, 7);
-    } else {
-      ctx.fillStyle = "#713f12";
-      roundPath(ctx, -19, -9, 38, 20, 5);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = "#fef08a";
+      ctx.restore();
+      ctx.fillStyle = colours.highlight;
+      ctx.fillRect(-8, -5, 16, 7);
+    } else if (kind === "tesla" || kind === "lab" || kind === "radar") {
+      ctx.fillStyle = colours.body;
       ctx.beginPath();
-      ctx.moveTo(5, -12);
-      ctx.lineTo(29, -25);
-      ctx.lineTo(31, -18);
-      ctx.lineTo(9, -5);
-      ctx.closePath();
+      ctx.arc(0, 0, 17, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = "#854d0e";
-      ctx.fillRect(-22, 10, 44, 8);
+      ctx.save();
+      ctx.rotate(angle);
+      ctx.strokeStyle = colours.accent;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-15, -15);
+      ctx.lineTo(-3, -2);
+      ctx.lineTo(7, -17);
+      ctx.lineTo(3, 2);
+      ctx.lineTo(19, 17);
+      ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = colours.highlight;
+      ctx.beginPath();
+      ctx.arc(0, 0, 7, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (kind === "goo" || kind === "oil") {
+      ctx.fillStyle = colours.body;
+      roundPath(ctx, -17, -13, 34, 25, 8);
+      ctx.fill();
+      ctx.stroke();
+      ctx.save();
+      ctx.rotate(angle);
+      ctx.fillStyle = colours.accent;
+      roundPath(ctx, 0, -6, 30, 12, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = colours.highlight;
+      ctx.beginPath();
+      ctx.arc(-4, -4, 5, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (kind === "chain" || kind === "gutling") {
+      ctx.fillStyle = colours.body;
+      roundPath(ctx, -18, -11, 36, 22, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.save();
+      ctx.rotate(angle);
+      ctx.strokeStyle = colours.accent;
+      ctx.lineWidth = 3;
+      ctx.lineCap = "round";
+      for (let i = -5; i <= 5; i += 5) {
+        ctx.beginPath();
+        ctx.moveTo(5, i);
+        ctx.lineTo(33, i);
+        ctx.stroke();
+      }
+      ctx.restore();
+      ctx.fillStyle = colours.highlight;
+      ctx.fillRect(-9, -5, 13, 10);
+    } else if (kind === "wall" || kind === "recycler") {
+      ctx.fillStyle = colours.body;
+      roundPath(ctx, -20, -16, 40, 32, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = colours.highlight;
+      ctx.fillRect(-14, -9, 28, 6);
+      ctx.fillRect(-14, 4, 28, 6);
+      if (kind === "recycler") {
+        ctx.strokeStyle = colours.accent;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, 10, 0.4, Math.PI * 1.65);
+        ctx.stroke();
+      }
+    } else {
+      ctx.fillStyle = colours.body;
+      roundPath(ctx, -18, -10, 36, 20, 6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.save();
+      ctx.rotate(angle);
+      ctx.fillStyle = colours.accent;
+      roundPath(ctx, 0, -5, 36, 10, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = colours.highlight;
+      ctx.fillRect(6, -2, 24, 4);
+      ctx.restore();
     }
+
+    ctx.fillStyle = "rgba(255, 255, 255, .28)";
+    ctx.beginPath();
+    ctx.ellipse(-7, -8, 6, 3, -0.5, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
+  }
+
+  function canyonTowerColours(kind) {
+    const map = {
+      missile: { base: "#854d0e", body: "#713f12", accent: "#fef08a", highlight: "#fde68a" },
+      howitzer: { base: "#57534e", body: "#44403c", accent: "#d6d3d1", highlight: "#fafaf9" },
+      tesla: { base: "#4c1d95", body: "#581c87", accent: "#c084fc", highlight: "#f5d0fe" },
+      gutling: { base: "#334155", body: "#475569", accent: "#fef08a", highlight: "#cbd5e1" },
+      nulificator: { base: "#450a0a", body: "#7f1d1d", accent: "#fb7185", highlight: "#fecdd3" },
+      aa: { base: "#164e63", body: "#155e75", accent: "#67e8f9", highlight: "#cffafe" },
+      goo: { base: "#14532d", body: "#166534", accent: "#86efac", highlight: "#dcfce7" },
+      chain: { base: "#1e293b", body: "#334155", accent: "#cbd5e1", highlight: "#f8fafc" },
+      gauss: { base: "#1e1b4b", body: "#312e81", accent: "#93c5fd", highlight: "#dbeafe" },
+      oil: { base: "#1c1917", body: "#292524", accent: "#facc15", highlight: "#fde68a" },
+      silo: { base: "#7f1d1d", body: "#ef4444", accent: "#fca5a5", highlight: "#fee2e2" },
+      wall: { base: "#57534e", body: "#78716c", accent: "#d6d3d1", highlight: "#e7e5e4" },
+      recycler: { base: "#14532d", body: "#166534", accent: "#86efac", highlight: "#bbf7d0" },
+      radar: { base: "#155e75", body: "#0e7490", accent: "#67e8f9", highlight: "#cffafe" },
+      lab: { base: "#312e81", body: "#4338ca", accent: "#a5b4fc", highlight: "#e0e7ff" },
+    };
+    return map[kind] || map.missile;
   }
 
   function drawCanyonEnemyShape(ctx, kind, x, y, scale = 1, progress = 0) {
@@ -1276,7 +1419,7 @@
     ctx.scale(scale, scale);
     ctx.lineWidth = 2;
     ctx.strokeStyle = "#020617";
-    if (kind === "drone") {
+    if (kind === "air-tiny" || kind === "drone") {
       ctx.rotate(Math.sin(performance.now() / 180 + progress * 12) * 0.12);
       ctx.fillStyle = "#93c5fd";
       ctx.beginPath();
@@ -1296,7 +1439,48 @@
       ctx.stroke();
       drawRotor(ctx, -24, 5);
       drawRotor(ctx, 24, 5);
-    } else if (kind === "tank") {
+    } else if (kind === "air-small") {
+      ctx.fillStyle = "#60a5fa";
+      ctx.beginPath();
+      ctx.moveTo(24, 0);
+      ctx.lineTo(2, -7);
+      ctx.lineTo(-17, -22);
+      ctx.lineTo(-10, -5);
+      ctx.lineTo(-28, -3);
+      ctx.lineTo(-28, 3);
+      ctx.lineTo(-10, 5);
+      ctx.lineTo(-17, 22);
+      ctx.lineTo(2, 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#dbeafe";
+      ctx.fillRect(-2, -3, 12, 6);
+    } else if (kind === "air-medium") {
+      ctx.fillStyle = "#64748b";
+      roundPath(ctx, -24, -7, 48, 14, 7);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#94a3b8";
+      ctx.beginPath();
+      ctx.moveTo(-5, -7);
+      ctx.lineTo(9, -30);
+      ctx.lineTo(15, -30);
+      ctx.lineTo(8, -7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-5, 7);
+      ctx.lineTo(9, 30);
+      ctx.lineTo(15, 30);
+      ctx.lineTo(8, 7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#bfdbfe";
+      ctx.fillRect(4, -4, 12, 8);
+    } else if (kind === "tank" || kind === "ground-big") {
       ctx.fillStyle = "#9a3412";
       roundPath(ctx, -25, -11, 50, 24, 5);
       ctx.fill();
@@ -1392,6 +1576,14 @@
     ctx.restore();
   }
 
+  function canvasCSSSize(canvas, dpr = 1) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      width: rect.width || canvas.width / dpr,
+      height: rect.height || canvas.height / dpr,
+    };
+  }
+
   function drawPolyline(ctx, path, w, h) {
     if (!path.length) return;
     ctx.beginPath();
@@ -1421,6 +1613,68 @@
       }
     }
     return best;
+  }
+
+  function canyonAimAngle(tower, state, path) {
+    const target = canyonTowerTarget(tower, state);
+    if (target) return Math.atan2((target.y || 0) - (tower.y || 0), (target.x || 0) - (tower.x || 0));
+    const road = nearestPathPoint(path || [], tower.x || 0, tower.y || 0);
+    return Math.atan2(road.y - (tower.y || 0), road.x - (tower.x || 0));
+  }
+
+  function canyonTowerTarget(tower, state) {
+    let best = null;
+    let bestScore = -Infinity;
+    for (const enemy of state?.enemies || []) {
+      if ((enemy.health || 0) <= 0) continue;
+      const air = !!enemy.air || String(enemy.kind || "").startsWith("air-");
+      if (air && !canyonTowerHitsAir(tower.kind)) continue;
+      if (!air && !canyonTowerHitsGround(tower.kind)) continue;
+      if (Math.hypot((enemy.x || 0) - (tower.x || 0), (enemy.y || 0) - (tower.y || 0)) > (tower.range || 0.16)) continue;
+      let score = enemy.progress || 0;
+      if (air && canyonTowerHitsAir(tower.kind)) score += 2;
+      if (score > bestScore) {
+        best = enemy;
+        bestScore = score;
+      }
+    }
+    return best;
+  }
+
+  function canyonTowerHitsAir(kind) {
+    return ["aa", "gauss", "goo", "nulificator", "silo", "radar", "lab"].includes(kind);
+  }
+
+  function canyonTowerHitsGround(kind) {
+    return !["aa", "gauss"].includes(kind);
+  }
+
+  function nearestPathPoint(path, x, y) {
+    let best = path[0] || { x: 0.5, y: 0.5 };
+    let bestDist = Infinity;
+    for (let i = 1; i < path.length; i += 1) {
+      const a = path[i - 1];
+      const b = path[i];
+      const p = closestPointOnSegment01(x, y, a, b);
+      const d = Math.hypot(x - p.x, y - p.y);
+      if (d < bestDist) {
+        best = p;
+        bestDist = d;
+      }
+    }
+    return best;
+  }
+
+  function closestPointOnSegment01(x, y, a, b) {
+    const ax = a.x || 0;
+    const ay = a.y || 0;
+    const bx = b.x || 0;
+    const by = b.y || 0;
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len = dx * dx + dy * dy;
+    const t = len ? clamp(((x - ax) * dx + (y - ay) * dy) / len, 0, 1) : 0;
+    return { x: ax + dx * t, y: ay + dy * t };
   }
 
   function distToSegment01(x, y, a, b) {

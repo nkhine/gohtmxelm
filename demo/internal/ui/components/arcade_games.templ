@@ -75,10 +75,10 @@ templ CanyonDefenseExample(state canyon.State) {
 			</div>
 			<div class="arcade-side">
 				@CanyonDefenseFragment(state)
-				<div id="canyon-datastar" class="datastar-live arcade-datastar" data-signals="{canyonCoins: 120, canyonLives: 20, canyonWave: 0, canyonStatus: 'planning', canyonNext: 'ground bots'}" data-init="@get('/api/canyon/stream')">
+				<div id="canyon-datastar" class="datastar-live arcade-datastar" data-signals="{canyonCoins: 350, canyonLives: 20, canyonWave: 0, canyonStatus: 'planning', canyonNext: 'ground tiny lv.1'}" data-init="@get('/api/canyon/stream')">
 					<p class="datastar-note">Datastar live HUD</p>
 					<div class="datastar-stats">
-						<span class="datastar-stat" data-text="'coins ' + $canyonCoins">coins 120</span>
+						<span class="datastar-stat" data-text="'coins ' + $canyonCoins">coins 350</span>
 						<span class="datastar-stat" data-text="$canyonLives + ' lives'">20 lives</span>
 						<span class="datastar-stat" data-text="'wave ' + $canyonWave">wave 0</span>
 						<span class="datastar-stat" data-text="$canyonNext">ground bots</span>
@@ -111,9 +111,21 @@ templ CanyonDefenseFragment(state canyon.State) {
 			<button type="submit" class="btn-htmx">Set</button>
 		</form>
 		<div class="arcade-button-row tower-row">
-			<button class="btn-datastar" type="button" hx-post="/api/canyon/command?action=select&tower=missile&source=htmx" hx-swap="none">Missile 35</button>
-			<button class="btn-datastar" type="button" hx-post="/api/canyon/command?action=select&tower=aa&source=htmx" hx-swap="none">AA 55</button>
-			<button class="btn-datastar" type="button" hx-post="/api/canyon/command?action=select&tower=silo&source=htmx" hx-swap="none">Silo 120</button>
+			<button class="btn-datastar" type="button" hx-post="/api/canyon/command?action=select&tower=missile&source=htmx" hx-swap="none">Missile 100</button>
+			<button class="btn-datastar" type="button" hx-post="/api/canyon/command?action=select&tower=howitzer&source=htmx" hx-swap="none">Howitzer 200</button>
+			<button class="btn-datastar" type="button" hx-post="/api/canyon/command?action=select&tower=tesla&source=htmx" hx-swap="none">Tesla 500</button>
+			<button class="btn-datastar" type="button" hx-post="/api/canyon/command?action=select&tower=gutling&source=htmx" hx-swap="none">Gutling 800</button>
+			<button class="btn-datastar" type="button" hx-post="/api/canyon/command?action=select&tower=nulificator&source=htmx" hx-swap="none">Nulificator 1000</button>
+			<button class="btn-datastar" type="button" hx-post="/api/canyon/command?action=select&tower=aa&source=htmx" hx-swap="none">AA 150</button>
+			<button class="btn-datastar" type="button" hx-post="/api/canyon/command?action=select&tower=goo&source=htmx" hx-swap="none">Goo 200</button>
+			<button class="btn-datastar" type="button" hx-post="/api/canyon/command?action=select&tower=chain&source=htmx" hx-swap="none">Chain 500</button>
+			<button class="btn-datastar" type="button" hx-post="/api/canyon/command?action=select&tower=gauss&source=htmx" hx-swap="none">Gauss 800</button>
+			<button class="btn-datastar" type="button" hx-post="/api/canyon/command?action=select&tower=oil&source=htmx" hx-swap="none">Oil 1000</button>
+			<button class="btn-datastar" type="button" hx-post="/api/canyon/command?action=select&tower=silo&source=htmx" hx-swap="none">Silo 500</button>
+			<button class="btn-datastar" type="button" hx-post="/api/canyon/command?action=select&tower=wall&source=htmx" hx-swap="none">Wall 800</button>
+			<button class="btn-datastar" type="button" hx-post="/api/canyon/command?action=select&tower=recycler&source=htmx" hx-swap="none">Recycler 900</button>
+			<button class="btn-datastar" type="button" hx-post="/api/canyon/command?action=select&tower=radar&source=htmx" hx-swap="none">Radar 1200</button>
+			<button class="btn-datastar" type="button" hx-post="/api/canyon/command?action=select&tower=lab&source=htmx" hx-swap="none">Lab 1250</button>
 		</div>
 		<div class="arcade-button-row">
 			<button class="btn-htmx" type="button" hx-post="/api/canyon/command?action=toggle&source=htmx" hx-swap="none">{ canyonPlayLabel(state.Status) }</button>
