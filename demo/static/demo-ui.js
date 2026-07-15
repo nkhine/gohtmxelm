@@ -12,6 +12,8 @@
   const storeVersions = new Map();
   let storeSeq = 0;
   let invadersFragmentKey = "";
+  let gridWarsFragmentKey = "";
+  let canyonFragmentKey = "";
 
   // ── Route Elm state writes to the right endpoint ──────────────────────────
   // The host maps shared-state keys to server endpoints. "statementRange" is a
@@ -114,6 +116,8 @@
     if (event === "lattice-state") return applyLattice(data);
     if (event === "butterfly-state") return applyButterfly(data);
     if (event === "invaders-state") return applyInvaders(data);
+    if (event === "gridwars-state") return applyGridWars(data);
+    if (event === "canyon-state") return applyCanyon(data);
   });
 
   function applyLattice(data) {
@@ -135,6 +139,26 @@
       invadersFragmentKey = key;
       log("sse", "htmx", `INVADERS seq=${data.seq} score=${data.score || 0} lives=${data.lives ?? "?"}`);
       if (window.htmx) window.htmx.trigger(document.body, "invaders-change");
+    }
+  }
+
+  function applyGridWars(data) {
+    if (!data || typeof data !== "object") return;
+    const key = [data.status, data.score, data.lives, data.wave, data.enemies?.length, data.lastAction].join("|");
+    if (key !== gridWarsFragmentKey) {
+      gridWarsFragmentKey = key;
+      log("sse", "htmx", `GRIDWARS seq=${data.seq} score=${data.score || 0}`);
+      if (window.htmx) window.htmx.trigger(document.body, "gridwars-change");
+    }
+  }
+
+  function applyCanyon(data) {
+    if (!data || typeof data !== "object") return;
+    const key = [data.status, data.map, data.difficulty, data.coins, data.lives, data.wave, data.selected, data.lastAction].join("|");
+    if (key !== canyonFragmentKey) {
+      canyonFragmentKey = key;
+      log("sse", "htmx", `CANYON seq=${data.seq} wave=${data.wave || 0}`);
+      if (window.htmx) window.htmx.trigger(document.body, "canyon-change");
     }
   }
 
@@ -229,6 +253,17 @@
 
     if (e.target.closest(".invaders-controls button")) {
       setTimeout(() => document.getElementById("invaders-canvas")?.focus(), 0);
+    }
+
+    const canyonMode = e.target.closest("[data-canyon-mode]");
+    if (canyonMode) {
+      e.preventDefault();
+      window.canyonMode = canyonMode.dataset.canyonMode || "place";
+      document.querySelectorAll("[data-canyon-mode]").forEach((button) => {
+        button.classList.toggle("active", button === canyonMode);
+      });
+      setTimeout(() => document.getElementById("canyon-canvas")?.focus(), 0);
+      return;
     }
 
     const sound = e.target.closest("[data-invaders-sound]");
@@ -530,6 +565,117 @@
         if (model.state?.status === "playing" || model.explosion?.length) api.invalidate();
       },
     });
+    window.GoHTMXElmIMUI.register("GridWars", {
+      init() {
+        return { state: null, keys: new Set(), lastMove: "", aim: { x: 1, y: 0 } };
+      },
+      event(model, event, api) {
+        if (event.name !== "gridwars-state") return;
+        model.state = event.data;
+        api.invalidate();
+      },
+      input(model, input, api) {
+        if (input.type === "pointermove") {
+          const rect = api.canvas.getBoundingClientRect();
+          model.aim = { x: input.position.x / rect.width, y: input.position.y / rect.height };
+        }
+        if (input.type === "pointerup") {
+          api.canvas.focus();
+          if (!model.state || model.state.status !== "playing") api.command({ action: "start", source: "imui" });
+          else api.command({ action: "fire", source: "imui", x: model.aim.x, y: model.aim.y });
+        }
+        if (input.type === "keydown") {
+          const key = input.key || "";
+          if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "a", "A", "d", "D", "w", "W", "s", "S", " "].includes(key)) input.preventDefault?.();
+          if (key === "Enter" || key === "p" || key === "P") api.command({ action: "toggle", source: "imui" });
+          if (key === " " || key === "f" || key === "F") api.command({ action: "fire", source: "imui", x: model.aim.x, y: model.aim.y });
+          if (key === "ArrowLeft" || key === "a" || key === "A") model.keys.add("left");
+          if (key === "ArrowRight" || key === "d" || key === "D") model.keys.add("right");
+          if (key === "ArrowUp" || key === "w" || key === "W") model.keys.add("up");
+          if (key === "ArrowDown" || key === "s" || key === "S") model.keys.add("down");
+          setGridWarsMove(model, api);
+        }
+        if (input.type === "keyup") {
+          const key = input.key || "";
+          if (key === "ArrowLeft" || key === "a" || key === "A") model.keys.delete("left");
+          if (key === "ArrowRight" || key === "d" || key === "D") model.keys.delete("right");
+          if (key === "ArrowUp" || key === "w" || key === "W") model.keys.delete("up");
+          if (key === "ArrowDown" || key === "s" || key === "S") model.keys.delete("down");
+          setGridWarsMove(model, api);
+        }
+      },
+      draw(model, api) {
+        drawGridWars(model, api);
+        if (model.state?.status === "playing") api.invalidate();
+      },
+    });
+    window.GoHTMXElmIMUI.register("CanyonDefense", {
+      init() {
+        window.canyonMode = window.canyonMode || "place";
+        return { state: null, mode: window.canyonMode, hover: null, movingTower: null };
+      },
+      event(model, event, api) {
+        if (event.name !== "canyon-state") return;
+        model.state = event.data;
+        api.invalidate();
+      },
+      input(model, input, api) {
+        if (input.type === "pointermove") {
+          const rect = api.canvas.getBoundingClientRect();
+          model.hover = { x: input.position.x / rect.width, y: input.position.y / rect.height };
+          api.invalidate();
+        }
+        if (input.type === "pointerdown") {
+          api.canvas.focus();
+          model.mode = window.canyonMode || model.mode || "place";
+          const rect = api.canvas.getBoundingClientRect();
+          const x = input.position.x / rect.width;
+          const y = input.position.y / rect.height;
+          model.movingTower = model.mode === "move" ? canyonTowerAt(model.state, x, y) : null;
+          api.invalidate();
+        }
+        if (input.type === "pointerup") {
+          api.canvas.focus();
+          const rect = api.canvas.getBoundingClientRect();
+          const x = input.position.x / rect.width;
+          const y = input.position.y / rect.height;
+          model.mode = window.canyonMode || model.mode || "place";
+          if (model.mode === "move") {
+            const tower = model.movingTower || canyonTowerAt(model.state, x, y);
+            if (tower) api.command({ action: "move", source: "imui", towerId: tower.id, fromX: tower.x, fromY: tower.y, x, y });
+            model.movingTower = null;
+          } else {
+            api.command({ action: model.mode, source: "imui", x, y });
+          }
+        }
+        if (input.type === "keydown") {
+          const key = input.key || "";
+          if ([" ", "u", "U", "x", "X", "m", "M", "b", "B", "p", "P", "1", "2", "3"].includes(key)) input.preventDefault?.();
+          if (key === " " || key === "p" || key === "P") api.command({ action: "toggle", source: "imui" });
+          if (key === "u" || key === "U") window.canyonMode = model.mode = "upgrade";
+          if (key === "x" || key === "X") window.canyonMode = model.mode = "sell";
+          if (key === "m" || key === "M") window.canyonMode = model.mode = "move";
+          if (key === "b" || key === "B") window.canyonMode = model.mode = "place";
+          if (key === "1") api.command({ action: "select", source: "imui", tower: "missile" });
+          if (key === "2") api.command({ action: "select", source: "imui", tower: "aa" });
+          if (key === "3") api.command({ action: "select", source: "imui", tower: "silo" });
+          api.invalidate();
+        }
+      },
+      draw(model, api) {
+        drawCanyonDefense(model, api);
+        if (model.state?.status === "running") api.invalidate();
+      },
+    });
+  }
+
+  function setGridWarsMove(model, api) {
+    const x = model.keys.has("left") && !model.keys.has("right") ? "left" : model.keys.has("right") && !model.keys.has("left") ? "right" : "";
+    const y = model.keys.has("up") && !model.keys.has("down") ? "up" : model.keys.has("down") && !model.keys.has("up") ? "down" : "";
+    const dir = x || y;
+    if (dir === model.lastMove) return;
+    model.lastMove = dir;
+    api.command(dir ? { action: "move", source: "imui", dir } : { action: "stop", source: "imui" });
   }
 
   function setInvaderMove(model, api) {
@@ -800,6 +946,495 @@
     ctx.fillStyle = "#86efac";
     ctx.fillText(`ACC ${state.accuracy || 0}%`, w - 18, 36);
     ctx.restore();
+  }
+
+  function drawGridWars(model, api) {
+    const { ctx, canvas, dpr } = api;
+    const w = canvas.width / dpr;
+    const h = canvas.height / dpr;
+    const state = model.state;
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = "#030712";
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.save();
+    ctx.strokeStyle = "rgba(34, 211, 238, .16)";
+    ctx.lineWidth = 1;
+    const step = Math.max(24, Math.floor(w / 24));
+    for (let x = 0; x <= w; x += step) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, h);
+      ctx.stroke();
+    }
+    for (let y = 0; y <= h; y += step) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.save();
+    ctx.textBaseline = "top";
+    ctx.font = `${Math.max(12, Math.floor(w / 58))}px Menlo, Consolas, monospace`;
+    ctx.fillStyle = "#67e8f9";
+    ctx.fillText(`SCORE ${padScore(state?.score || 0)}`, 18, 14);
+    ctx.textAlign = "center";
+    ctx.fillText(`WAVE ${state?.wave || 1}`, w / 2, 14);
+    ctx.textAlign = "right";
+    ctx.fillText(`LIVES ${state?.lives ?? 3}`, w - 18, 14);
+    ctx.restore();
+
+    if (!state) {
+      drawInvadersOverlay(ctx, w, h, "WAITING FOR GRIDWARS", "OPENING SSE STREAM");
+      drawScanlines(ctx, w, h);
+      return;
+    }
+
+    for (const spark of state.sparks || []) {
+      const age = clamp(spark.age || 0, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = 1 - age;
+      ctx.strokeStyle = spark.colour || "#fef08a";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc((spark.x || 0) * w, (spark.y || 0) * h, 8 + age * 26, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    for (const bullet of state.bullets || []) {
+      ctx.save();
+      ctx.strokeStyle = "#fef08a";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      const x = (bullet.x || 0) * w;
+      const y = (bullet.y || 0) * h;
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - (bullet.vx || 0) * w * 0.025, y - (bullet.vy || 0) * h * 0.025);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    for (const enemy of state.enemies || []) {
+      const x = (enemy.x || 0) * w;
+      const y = (enemy.y || 0) * h;
+      const r = Math.max(9, w * 0.015) * (enemy.kind === "brute" ? 1.35 : enemy.kind === "runner" ? 0.85 : 1);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate((performance.now() / 750) + (enemy.x || 0) * 4);
+      ctx.strokeStyle = enemy.kind === "brute" ? "#fb7185" : enemy.kind === "runner" ? "#a3e635" : "#c084fc";
+      ctx.fillStyle = "rgba(15, 23, 42, .86)";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i += 1) {
+        const a = (Math.PI * 2 * i) / 6;
+        const px = Math.cos(a) * r;
+        const py = Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.rotate(-performance.now() / 420);
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.fillRect(-r * 0.28, -r * 0.28, r * 0.56, r * 0.56);
+      ctx.restore();
+    }
+
+    const px = (state.playerX || 0.5) * w;
+    const py = (state.playerY || 0.5) * h;
+    const aimX = (model.aim?.x ?? 0.5) * w;
+    const aimY = (model.aim?.y ?? 0.5) * h;
+    const angle = Math.atan2(aimY - py, aimX - px);
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(angle);
+    ctx.fillStyle = "#67e8f9";
+    ctx.strokeStyle = "#fef08a";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(18, 0);
+    ctx.lineTo(-13, -11);
+    ctx.lineTo(-7, 0);
+    ctx.lineTo(-13, 11);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.save();
+    ctx.textAlign = "left";
+    ctx.textBaseline = "bottom";
+    ctx.font = `${Math.max(10, Math.floor(w / 72))}px Menlo, Consolas, monospace`;
+    ctx.fillStyle = "#93c5fd";
+    ctx.fillText("WASD/ARROWS MOVE  SPACE FIRE  P PAUSE", 18, h - 14);
+    ctx.restore();
+
+    if (state.status === "ready") drawInvadersOverlay(ctx, w, h, "GRID WARS", "CLICK OR ENTER TO START");
+    if (state.status === "paused") drawInvadersOverlay(ctx, w, h, "PAUSED", "P TO RESUME");
+    if (state.status === "game-over") drawInvadersOverlay(ctx, w, h, "GAME OVER", `SCORE ${padScore(state.score || 0)}`);
+    drawScanlines(ctx, w, h);
+  }
+
+  function drawCanyonDefense(model, api) {
+    const { ctx, canvas, dpr } = api;
+    const w = canvas.width / dpr;
+    const h = canvas.height / dpr;
+    const state = model.state;
+    ctx.clearRect(0, 0, w, h);
+    const bg = ctx.createLinearGradient(0, 0, 0, h);
+    bg.addColorStop(0, "#1c1917");
+    bg.addColorStop(0.48, "#3f2f1f");
+    bg.addColorStop(1, "#111827");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+
+    drawCanyonBackdrop(ctx, w, h);
+    if (!state) {
+      drawInvadersOverlay(ctx, w, h, "WAITING FOR CANYON", "OPENING SSE STREAM");
+      drawScanlines(ctx, w, h);
+      return;
+    }
+
+    const path = state.path || [];
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "#7c2d12";
+    ctx.lineWidth = Math.max(34, w * 0.07);
+    drawPolyline(ctx, path, w, h);
+    ctx.stroke();
+    ctx.strokeStyle = "#a16207";
+    ctx.lineWidth = Math.max(24, w * 0.052);
+    drawPolyline(ctx, path, w, h);
+    ctx.stroke();
+    ctx.setLineDash([10, 12]);
+    ctx.strokeStyle = "rgba(254, 240, 138, .42)";
+    ctx.lineWidth = 2;
+    drawPolyline(ctx, path, w, h);
+    ctx.stroke();
+    ctx.restore();
+
+    if (model.hover) {
+      const ok = canyonBuildable(path, model.hover.x, model.hover.y);
+      ctx.save();
+      ctx.globalAlpha = 0.82;
+      ctx.fillStyle = ok ? "rgba(132, 204, 22, .18)" : "rgba(239, 68, 68, .18)";
+      ctx.strokeStyle = ok ? "#a3e635" : "#ef4444";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(model.hover.x * w, model.hover.y * h, Math.max(18, w * 0.026), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    for (const tower of state.towers || []) {
+      const x = (tower.x || 0) * w;
+      const y = (tower.y || 0) * h;
+      const range = (tower.range || 0.16) * Math.min(w, h);
+      ctx.save();
+      ctx.globalAlpha = 0.12;
+      ctx.fillStyle = tower.kind === "silo" ? "#fb7185" : tower.kind === "aa" ? "#67e8f9" : "#fef08a";
+      ctx.beginPath();
+      ctx.arc(x, y, range, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      drawCanyonTowerShape(ctx, tower.kind, x, y, Math.max(0.82, w / 740));
+      ctx.fillStyle = "#bbf7d0";
+      ctx.font = "11px Menlo, Consolas, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(String(tower.level || 1), x, y + 28);
+      ctx.restore();
+    }
+
+    for (const shot of state.shots || []) {
+      ctx.save();
+      ctx.strokeStyle = shot.kind === "silo" ? "#fb7185" : shot.kind === "aa" ? "#67e8f9" : "#fef08a";
+      ctx.lineWidth = shot.kind === "silo" ? 4 : 2;
+      ctx.beginPath();
+      ctx.moveTo((shot.x || 0) * w, (shot.y || 0) * h);
+      ctx.lineTo((shot.tx || 0) * w, (shot.ty || 0) * h);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    for (const enemy of state.enemies || []) {
+      const x = (enemy.x || 0) * w;
+      const y = (enemy.y || 0) * h;
+      const r = enemy.kind === "drone" ? 14 : enemy.kind === "tank" ? 17 : 14;
+      drawCanyonEnemyShape(ctx, enemy.kind, x, y, Math.max(0.86, w / 740), enemy.progress || 0);
+      const hp = clamp((enemy.health || 1) / Math.max(1, enemy.maxHealth || enemy.health || 1), 0, 1);
+      ctx.fillStyle = "#450a0a";
+      ctx.fillRect(x - 16, y - r - 10, 32, 4);
+      ctx.fillStyle = hp > 0.55 ? "#84cc16" : hp > 0.25 ? "#facc15" : "#ef4444";
+      ctx.fillRect(x - 16, y - r - 10, 32 * hp, 4);
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.textBaseline = "top";
+    ctx.font = `${Math.max(12, Math.floor(w / 58))}px Menlo, Consolas, monospace`;
+    ctx.fillStyle = "#fef08a";
+    ctx.fillText(`COINS ${state.coins || 0}`, 18, 14);
+    ctx.textAlign = "center";
+    ctx.fillText(`WAVE ${state.wave || 0}/${state.maxWaves || 30}`, w / 2, 14);
+    ctx.textAlign = "right";
+    ctx.fillText(`BASE ${state.lives ?? 20}`, w - 18, 14);
+    ctx.restore();
+
+    const status = state.status || "planning";
+    if (status === "planning") drawInvadersOverlay(ctx, w, h, "CANYON DEFENSE", "PLACE TOWERS, THEN PLAY WAVE");
+    if (status === "paused") drawInvadersOverlay(ctx, w, h, "PAUSED", "SPACE OR P TO RESUME");
+    if (status === "game-over") drawInvadersOverlay(ctx, w, h, "TOWN OVERRUN", `WAVE ${state.wave || 0}`);
+    if (status === "victory") drawInvadersOverlay(ctx, w, h, "CANYON HELD", `WAVES ${state.maxWaves || state.wave || 0}`);
+
+    ctx.save();
+    ctx.textAlign = "left";
+    ctx.textBaseline = "bottom";
+    ctx.font = `${Math.max(10, Math.floor(w / 72))}px Menlo, Consolas, monospace`;
+    ctx.fillStyle = "#fde68a";
+    ctx.fillText("CLICK PLACE  M MOVE  1 MISSILE  2 AA  3 SILO  U UPGRADE  X SELL  SPACE PLAY", 18, h - 14);
+    ctx.restore();
+    drawScanlines(ctx, w, h);
+  }
+
+  function drawCanyonTowerShape(ctx, kind, x, y, scale = 1) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#020617";
+    if (kind === "silo") {
+      ctx.fillStyle = "#7f1d1d";
+      roundPath(ctx, -13, -10, 26, 24, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#ef4444";
+      ctx.beginPath();
+      ctx.moveTo(0, -34);
+      ctx.bezierCurveTo(11, -26, 12, -16, 7, -10);
+      ctx.lineTo(-7, -10);
+      ctx.bezierCurveTo(-12, -16, -11, -26, 0, -34);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#fca5a5";
+      ctx.fillRect(-3, -9, 6, 22);
+      ctx.fillStyle = "#991b1b";
+      ctx.fillRect(-18, 12, 36, 7);
+    } else if (kind === "aa") {
+      ctx.fillStyle = "#164e63";
+      ctx.beginPath();
+      ctx.arc(0, 3, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = "#67e8f9";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(-7, -1);
+      ctx.lineTo(-24, -22);
+      ctx.moveTo(7, -1);
+      ctx.lineTo(24, -22);
+      ctx.stroke();
+      ctx.strokeStyle = "#020617";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-7, -1);
+      ctx.lineTo(-24, -22);
+      ctx.moveTo(7, -1);
+      ctx.lineTo(24, -22);
+      ctx.stroke();
+      ctx.fillStyle = "#67e8f9";
+      ctx.fillRect(-17, 15, 34, 7);
+    } else {
+      ctx.fillStyle = "#713f12";
+      roundPath(ctx, -19, -9, 38, 20, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#fef08a";
+      ctx.beginPath();
+      ctx.moveTo(5, -12);
+      ctx.lineTo(29, -25);
+      ctx.lineTo(31, -18);
+      ctx.lineTo(9, -5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#854d0e";
+      ctx.fillRect(-22, 10, 44, 8);
+    }
+    ctx.restore();
+  }
+
+  function drawCanyonEnemyShape(ctx, kind, x, y, scale = 1, progress = 0) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#020617";
+    if (kind === "drone") {
+      ctx.rotate(Math.sin(performance.now() / 180 + progress * 12) * 0.12);
+      ctx.fillStyle = "#93c5fd";
+      ctx.beginPath();
+      ctx.moveTo(0, -15);
+      ctx.lineTo(28, 4);
+      ctx.lineTo(8, 7);
+      ctx.lineTo(0, 15);
+      ctx.lineTo(-8, 7);
+      ctx.lineTo(-28, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#dbeafe";
+      ctx.beginPath();
+      ctx.arc(0, 0, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      drawRotor(ctx, -24, 5);
+      drawRotor(ctx, 24, 5);
+    } else if (kind === "tank") {
+      ctx.fillStyle = "#9a3412";
+      roundPath(ctx, -25, -11, 50, 24, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#f97316";
+      roundPath(ctx, -13, -18, 26, 18, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#fed7aa";
+      ctx.fillRect(9, -13, 27, 6);
+      ctx.strokeRect(9, -13, 27, 6);
+      ctx.fillStyle = "#020617";
+      for (let i = -17; i <= 17; i += 11) {
+        ctx.beginPath();
+        ctx.arc(i, 13, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      ctx.fillStyle = "#365314";
+      roundPath(ctx, -23, -11, 46, 23, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#a3e635";
+      ctx.beginPath();
+      ctx.moveTo(-14, -12);
+      ctx.lineTo(10, -12);
+      ctx.lineTo(20, -2);
+      ctx.lineTo(13, 8);
+      ctx.lineTo(-18, 8);
+      ctx.lineTo(-24, -1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#020617";
+      ctx.fillRect(-17, 12, 10, 5);
+      ctx.fillRect(7, 12, 10, 5);
+      ctx.fillStyle = "#bbf7d0";
+      ctx.fillRect(-5, -8, 9, 5);
+    }
+    ctx.restore();
+  }
+
+  function drawRotor(ctx, x, y) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(performance.now() / 70);
+    ctx.strokeStyle = "#dbeafe";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-9, 0);
+    ctx.lineTo(9, 0);
+    ctx.moveTo(0, -9);
+    ctx.lineTo(0, 9);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function roundPath(ctx, x, y, w, h, r) {
+    const radius = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.lineTo(x + w - radius, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+    ctx.lineTo(x + w, y + h - radius);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+    ctx.lineTo(x + radius, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+    ctx.lineTo(x, y + radius);
+    ctx.quadraticCurveTo(x, y, x + radius, y);
+    ctx.closePath();
+  }
+
+  function drawCanyonBackdrop(ctx, w, h) {
+    ctx.save();
+    ctx.fillStyle = "rgba(120, 53, 15, .58)";
+    ctx.beginPath();
+    ctx.moveTo(0, h * 0.08);
+    ctx.lineTo(w * 0.18, h * 0.22);
+    ctx.lineTo(w * 0.36, h * 0.12);
+    ctx.lineTo(w * 0.55, h * 0.28);
+    ctx.lineTo(w * 0.75, h * 0.14);
+    ctx.lineTo(w, h * 0.24);
+    ctx.lineTo(w, h);
+    ctx.lineTo(0, h);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "rgba(68, 64, 60, .45)";
+    for (let i = 0; i < 36; i += 1) {
+      const x = (i * 83) % w;
+      const y = h * 0.2 + ((i * 47) % Math.max(1, h * 0.68));
+      ctx.fillRect(x, y, 4 + (i % 4) * 3, 3 + (i % 3) * 2);
+    }
+    ctx.restore();
+  }
+
+  function drawPolyline(ctx, path, w, h) {
+    if (!path.length) return;
+    ctx.beginPath();
+    ctx.moveTo((path[0].x || 0) * w, (path[0].y || 0) * h);
+    for (let i = 1; i < path.length; i += 1) {
+      ctx.lineTo((path[i].x || 0) * w, (path[i].y || 0) * h);
+    }
+  }
+
+  function canyonBuildable(path, x, y) {
+    if (!path || path.length < 2) return true;
+    let best = Infinity;
+    for (let i = 1; i < path.length; i += 1) {
+      best = Math.min(best, distToSegment01(x, y, path[i - 1], path[i]));
+    }
+    return best > 0.075 && x > 0.04 && x < 0.96 && y > 0.08 && y < 0.94;
+  }
+
+  function canyonTowerAt(state, x, y) {
+    let best = null;
+    let bestDist = 0.055;
+    for (const tower of state?.towers || []) {
+      const d = Math.hypot((tower.x || 0) - x, (tower.y || 0) - y);
+      if (d < bestDist) {
+        best = tower;
+        bestDist = d;
+      }
+    }
+    return best;
+  }
+
+  function distToSegment01(x, y, a, b) {
+    const ax = a.x || 0;
+    const ay = a.y || 0;
+    const bx = b.x || 0;
+    const by = b.y || 0;
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len = dx * dx + dy * dy;
+    const t = len ? clamp(((x - ax) * dx + (y - ay) * dy) / len, 0, 1) : 0;
+    const px = ax + dx * t;
+    const py = ay + dy * t;
+    return Math.hypot(x - px, y - py);
   }
 
   function drawWaveBanner(ctx, w, h, text) {

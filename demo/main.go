@@ -21,6 +21,8 @@ import (
 
 	"github.com/nkhine/gohtmxelm"
 	"github.com/nkhine/gohtmxelm/demo/internal/butterfly"
+	"github.com/nkhine/gohtmxelm/demo/internal/canyon"
+	"github.com/nkhine/gohtmxelm/demo/internal/gridwars"
 	"github.com/nkhine/gohtmxelm/demo/internal/invaders"
 	"github.com/nkhine/gohtmxelm/demo/internal/lattice"
 	"github.com/nkhine/gohtmxelm/demo/internal/localize"
@@ -63,6 +65,10 @@ func main() {
 	bfly := butterfly.New(time.Now)
 	inv := invaders.New(time.Now, invadersScorePath())
 	go inv.Run(ctx.Done())
+	grid := gridwars.New(time.Now)
+	go grid.Run(ctx.Done())
+	cany := canyon.New()
+	go cany.Run(ctx.Done())
 	stmt := statement.New(time.Now)
 	locales := localize.MustStore()
 	sso := localsso.New()
@@ -195,6 +201,22 @@ func main() {
 			Description: "Go-scored arcade game with IMUI, HTMX, Datastar, Elm, and a persisted league table.",
 			Render: func(stopwatch.Snapshot) templ.Component {
 				return components.InvadersExample(inv.Snapshot())
+			},
+		},
+		{
+			Slug:        "gridwars",
+			Title:       "Grid wars",
+			Description: "A Go-owned wave survival shooter rendered through IMUI.",
+			Render: func(stopwatch.Snapshot) templ.Component {
+				return components.GridWarsExample(grid.Snapshot())
+			},
+		},
+		{
+			Slug:        "canyon-defense",
+			Title:       "Canyon defense",
+			Description: "Tower defense with maps, difficulty, coins, upgrades, and IMUI placement.",
+			Render: func(stopwatch.Snapshot) templ.Component {
+				return components.CanyonDefenseExample(cany.Snapshot())
 			},
 		},
 	}
@@ -602,6 +624,66 @@ func main() {
 		)
 	})
 
+	// ── Grid wars IMUI example ───────────────────────────────────────────
+	r.Get("/api/gridwars/fragment", func(w http.ResponseWriter, r *http.Request) {
+		if err := components.GridWarsFragment(grid.Snapshot()).Render(r.Context(), w); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
+	})
+	r.Post("/api/gridwars/command", func(w http.ResponseWriter, r *http.Request) {
+		cmd, err := parseGridWarsCommand(r)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		grid.Apply(cmd)
+		w.WriteHeader(http.StatusNoContent)
+	})
+	r.Get("/api/gridwars/stream", func(w http.ResponseWriter, r *http.Request) {
+		stream, err := gohtmxelm.NewStream(w, r)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		patch := func(s *gohtmxelm.Stream, state gridwars.State) error {
+			return s.PatchSignals(gridWarsSignals(state))
+		}
+		_ = gohtmxelm.Serve(stream, grid.Events(),
+			func(s *gohtmxelm.Stream) error { return patch(s, grid.Snapshot()) },
+			func(s *gohtmxelm.Stream, state gridwars.State) error { return patch(s, state) },
+		)
+	})
+
+	// ── Canyon defense IMUI example ──────────────────────────────────────
+	r.Get("/api/canyon/fragment", func(w http.ResponseWriter, r *http.Request) {
+		if err := components.CanyonDefenseFragment(cany.Snapshot()).Render(r.Context(), w); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
+	})
+	r.Post("/api/canyon/command", func(w http.ResponseWriter, r *http.Request) {
+		cmd, err := parseCanyonCommand(r)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		cany.Apply(cmd)
+		w.WriteHeader(http.StatusNoContent)
+	})
+	r.Get("/api/canyon/stream", func(w http.ResponseWriter, r *http.Request) {
+		stream, err := gohtmxelm.NewStream(w, r)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		patch := func(s *gohtmxelm.Stream, state canyon.State) error {
+			return s.PatchSignals(canyonSignals(state))
+		}
+		_ = gohtmxelm.Serve(stream, cany.Events(),
+			func(s *gohtmxelm.Stream) error { return patch(s, cany.Snapshot()) },
+			func(s *gohtmxelm.Stream, state canyon.State) error { return patch(s, state) },
+		)
+	})
+
 	// Single multiplexed broker stream. The browser broker holds one EventSource
 	// open per source; carrying every domain's events on one connection keeps
 	// the page well under the ~6-connection HTTP/1.1 limit even when several
@@ -633,6 +715,10 @@ func main() {
 		defer bfly.Events().Unsubscribe(butterflyCh)
 		invadersCh := inv.Events().Subscribe()
 		defer inv.Events().Unsubscribe(invadersCh)
+		gridWarsCh := grid.Events().Subscribe()
+		defer grid.Events().Unsubscribe(gridWarsCh)
+		canyonCh := cany.Events().Subscribe()
+		defer cany.Events().Unsubscribe(canyonCh)
 
 		// Hydrate every domain on connect.
 		for _, state := range kv.AllStates() {
@@ -648,6 +734,8 @@ func main() {
 		_ = stream.Send("lattice-state", lat.Snapshot())
 		_ = stream.Send("butterfly-state", bfly.Snapshot())
 		_ = stream.Send("invaders-state", inv.Snapshot())
+		_ = stream.Send("gridwars-state", grid.Snapshot())
+		_ = stream.Send("canyon-state", cany.Snapshot())
 
 		for {
 			select {
@@ -705,6 +793,20 @@ func main() {
 					return
 				}
 				if stream.Send("invaders-state", state) != nil {
+					return
+				}
+			case state, ok := <-gridWarsCh:
+				if !ok {
+					return
+				}
+				if stream.Send("gridwars-state", state) != nil {
+					return
+				}
+			case state, ok := <-canyonCh:
+				if !ok {
+					return
+				}
+				if stream.Send("canyon-state", state) != nil {
 					return
 				}
 			case <-stream.Done():
@@ -1136,6 +1238,29 @@ func invadersSignals(state invaders.State) map[string]any {
 	}
 }
 
+func gridWarsSignals(state gridwars.State) map[string]any {
+	return map[string]any{
+		"gridwarsSeq":    state.Seq,
+		"gridwarsScore":  state.Score,
+		"gridwarsLives":  state.Lives,
+		"gridwarsWave":   state.Wave,
+		"gridwarsStatus": state.Status,
+		"gridwarsAction": state.LastAction,
+	}
+}
+
+func canyonSignals(state canyon.State) map[string]any {
+	return map[string]any{
+		"canyonSeq":    state.Seq,
+		"canyonCoins":  state.Coins,
+		"canyonLives":  state.Lives,
+		"canyonWave":   state.Wave,
+		"canyonStatus": state.Status,
+		"canyonNext":   state.NextWave,
+		"canyonAction": state.LastAction,
+	}
+}
+
 func parseLatticeCommand(r *http.Request) (lattice.Command, error) {
 	if strings.Contains(r.Header.Get("Content-Type"), "application/json") {
 		var body struct {
@@ -1202,6 +1327,77 @@ func parseInvadersCommand(r *http.Request) (invaders.Command, error) {
 	}
 	if cmd.Action == "" {
 		return invaders.Command{}, fmt.Errorf("action required")
+	}
+	return cmd, nil
+}
+
+func parseGridWarsCommand(r *http.Request) (gridwars.Command, error) {
+	if strings.Contains(r.Header.Get("Content-Type"), "application/json") {
+		var body struct {
+			Command gridwars.Command `json:"command"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			return gridwars.Command{}, err
+		}
+		if body.Command.Action == "" {
+			return gridwars.Command{}, fmt.Errorf("action required")
+		}
+		return body.Command, nil
+	}
+	cmd := gridwars.Command{
+		Action: r.URL.Query().Get("action"),
+		Source: r.URL.Query().Get("source"),
+		Dir:    r.URL.Query().Get("dir"),
+	}
+	if cmd.Action == "" {
+		cmd.Action = r.FormValue("action")
+	}
+	if cmd.Source == "" {
+		cmd.Source = r.FormValue("source")
+	}
+	if cmd.Action == "" {
+		return gridwars.Command{}, fmt.Errorf("action required")
+	}
+	return cmd, nil
+}
+
+func parseCanyonCommand(r *http.Request) (canyon.Command, error) {
+	if strings.Contains(r.Header.Get("Content-Type"), "application/json") {
+		var body struct {
+			Command canyon.Command `json:"command"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			return canyon.Command{}, err
+		}
+		if body.Command.Action == "" {
+			return canyon.Command{}, fmt.Errorf("action required")
+		}
+		return body.Command, nil
+	}
+	cmd := canyon.Command{
+		Action:     r.URL.Query().Get("action"),
+		Source:     r.URL.Query().Get("source"),
+		Tower:      r.URL.Query().Get("tower"),
+		Map:        r.URL.Query().Get("map"),
+		Difficulty: r.URL.Query().Get("difficulty"),
+	}
+	if cmd.Action == "" {
+		cmd.Action = r.FormValue("action")
+	}
+	if cmd.Source == "" {
+		cmd.Source = r.FormValue("source")
+	}
+	if cmd.Tower == "" {
+		cmd.Tower = r.FormValue("tower")
+	}
+	if cmd.Map == "" {
+		cmd.Map = r.FormValue("map")
+	}
+	if cmd.Difficulty == "" {
+		cmd.Difficulty = r.FormValue("difficulty")
+	}
+	if cmd.Action == "" {
+		return canyon.Command{}, fmt.Errorf("action required")
 	}
 	return cmd, nil
 }

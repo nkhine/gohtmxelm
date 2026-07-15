@@ -1,0 +1,156 @@
+package components
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/nkhine/gohtmxelm/demo/internal/canyon"
+	"github.com/nkhine/gohtmxelm/demo/internal/gridwars"
+)
+
+templ GridWarsExample(state gridwars.State) {
+	<section class="workbench arcade-card gridwars-card" id="example-gridwars">
+		<div class="workbench-header">
+			<h2 class="workbench-title">Grid wars</h2>
+			<div class="flow-line">
+				<span class="flow-tag flow-go">Go arena loop</span>
+				<span class="flow-tag flow-htmx">HTMX controls</span>
+				<span class="flow-tag flow-datastar">Datastar HUD</span>
+				<span class="flow-tag flow-imui">IMUI canvas</span>
+			</div>
+		</div>
+		<div class="arcade-grid">
+			<div class="arcade-stage">
+				<div class="arcade-canvas-shell">@gridWarsCanvas()</div>
+			</div>
+			<div class="arcade-side">
+				@GridWarsFragment(state)
+				<div id="gridwars-datastar" class="datastar-live arcade-datastar" data-signals="{gridwarsScore: 0, gridwarsLives: 3, gridwarsWave: 1, gridwarsStatus: 'ready', gridwarsAction: 'opening stream'}" data-init="@get('/api/gridwars/stream')">
+					<p class="datastar-note">Datastar live HUD</p>
+					<div class="datastar-stats">
+						<span class="datastar-stat" data-text="'score ' + $gridwarsScore">score 0</span>
+						<span class="datastar-stat" data-text="$gridwarsLives + ' lives'">3 lives</span>
+						<span class="datastar-stat" data-text="'wave ' + $gridwarsWave">wave 1</span>
+						<span class="datastar-stat" data-text="$gridwarsStatus">ready</span>
+					</div>
+					<p class="fiveway-line" data-text="'last: ' + $gridwarsAction">last: opening stream</p>
+				</div>
+			</div>
+		</div>
+	</section>
+}
+
+templ GridWarsFragment(state gridwars.State) {
+	<div id="gridwars-fragment" class="fiveway-fragment arcade-fragment" hx-get="/api/gridwars/fragment" hx-trigger="gridwars-change from:body" hx-swap="outerHTML">
+		<div class="arcade-button-row">
+			<button class="btn-htmx" type="button" hx-post="/api/gridwars/command?action=toggle&source=htmx" hx-swap="none">{ gridWarsPlayLabel(state.Status) }</button>
+			<button class="btn-datastar" type="button" hx-post="/api/gridwars/command?action=fire&source=htmx" hx-swap="none">Fire</button>
+			<button class="btn-htmx secondary" type="button" hx-post="/api/gridwars/command?action=reset&source=htmx" hx-swap="none">Reset</button>
+		</div>
+		<dl class="arcade-facts">
+			<div><dt>Score</dt><dd>{ fmt.Sprint(state.Score) }</dd></div>
+			<div><dt>Lives</dt><dd>{ fmt.Sprint(state.Lives) }</dd></div>
+			<div><dt>Wave</dt><dd>{ fmt.Sprint(state.Wave) }</dd></div>
+			<div><dt>Status</dt><dd>{ strings.ToUpper(state.Status) }</dd></div>
+			<div><dt>Enemies</dt><dd>{ fmt.Sprint(len(state.Enemies)) }</dd></div>
+			<div><dt>Last</dt><dd>{ state.LastAction }</dd></div>
+		</dl>
+	</div>
+}
+
+templ CanyonDefenseExample(state canyon.State) {
+	<section class="workbench arcade-card canyon-card" id="example-canyon">
+		<div class="workbench-header">
+			<h2 class="workbench-title">Canyon defense</h2>
+			<div class="flow-line">
+				<span class="flow-tag flow-go">Go tower defense loop</span>
+				<span class="flow-tag flow-htmx">HTMX command panel</span>
+				<span class="flow-tag flow-datastar">Datastar HUD</span>
+				<span class="flow-tag flow-imui">IMUI canyon map</span>
+			</div>
+		</div>
+		<div class="arcade-grid">
+			<div class="arcade-stage">
+				<div class="arcade-canvas-shell">@canyonCanvas()</div>
+			</div>
+			<div class="arcade-side">
+				@CanyonDefenseFragment(state)
+				<div id="canyon-datastar" class="datastar-live arcade-datastar" data-signals="{canyonCoins: 120, canyonLives: 20, canyonWave: 0, canyonStatus: 'planning', canyonNext: 'ground bots'}" data-init="@get('/api/canyon/stream')">
+					<p class="datastar-note">Datastar live HUD</p>
+					<div class="datastar-stats">
+						<span class="datastar-stat" data-text="'coins ' + $canyonCoins">coins 120</span>
+						<span class="datastar-stat" data-text="$canyonLives + ' lives'">20 lives</span>
+						<span class="datastar-stat" data-text="'wave ' + $canyonWave">wave 0</span>
+						<span class="datastar-stat" data-text="$canyonNext">ground bots</span>
+						<span class="datastar-stat" data-text="$canyonStatus">planning</span>
+					</div>
+				</div>
+			</div>
+		</div>
+	</section>
+}
+
+templ CanyonDefenseFragment(state canyon.State) {
+	<div id="canyon-fragment" class="fiveway-fragment arcade-fragment" hx-get="/api/canyon/fragment" hx-trigger="canyon-change from:body" hx-swap="outerHTML">
+		<form class="arcade-select-row" hx-post="/api/canyon/command?action=set-map&source=htmx" hx-swap="none">
+			<label>Map</label>
+			<select name="map">
+				<option value="mesa" selected?={ state.Map == "mesa" }>Mesa</option>
+				<option value="switchback" selected?={ state.Map == "switchback" }>Switchback</option>
+				<option value="delta" selected?={ state.Map == "delta" }>Delta</option>
+			</select>
+			<button type="submit" class="btn-htmx">Load</button>
+		</form>
+		<form class="arcade-select-row" hx-post="/api/canyon/command?action=set-difficulty&source=htmx" hx-swap="none">
+			<label>Difficulty</label>
+			<select name="difficulty">
+				<option value="easy" selected?={ state.Difficulty == "easy" }>Easy 30 waves</option>
+				<option value="normal" selected?={ state.Difficulty == "normal" }>Normal 40 waves</option>
+				<option value="hard" selected?={ state.Difficulty == "hard" }>Hard 50 waves</option>
+			</select>
+			<button type="submit" class="btn-htmx">Set</button>
+		</form>
+		<div class="arcade-button-row tower-row">
+			<button class="btn-datastar" type="button" hx-post="/api/canyon/command?action=select&tower=missile&source=htmx" hx-swap="none">Missile 35</button>
+			<button class="btn-datastar" type="button" hx-post="/api/canyon/command?action=select&tower=aa&source=htmx" hx-swap="none">AA 55</button>
+			<button class="btn-datastar" type="button" hx-post="/api/canyon/command?action=select&tower=silo&source=htmx" hx-swap="none">Silo 120</button>
+		</div>
+		<div class="arcade-button-row">
+			<button class="btn-htmx" type="button" hx-post="/api/canyon/command?action=toggle&source=htmx" hx-swap="none">{ canyonPlayLabel(state.Status) }</button>
+			<button class="btn-datastar" type="button" data-canyon-mode="move">Move</button>
+			<button class="btn-datastar" type="button" data-canyon-mode="place">Place</button>
+			<button class="btn-datastar" type="button" data-canyon-mode="upgrade">Upgrade</button>
+			<button class="btn-datastar" type="button" data-canyon-mode="sell">Sell</button>
+			<button class="btn-htmx secondary" type="button" hx-post="/api/canyon/command?action=reset&source=htmx" hx-swap="none">Reset</button>
+		</div>
+		<dl class="arcade-facts">
+			<div><dt>Coins</dt><dd>{ fmt.Sprint(state.Coins) }</dd></div>
+			<div><dt>Lives</dt><dd>{ fmt.Sprint(state.Lives) }</dd></div>
+			<div><dt>Wave</dt><dd>{ fmt.Sprintf("%d/%d", state.Wave, state.MaxWaves) }</dd></div>
+			<div><dt>Next</dt><dd>{ strings.ToUpper(state.NextWave) }</dd></div>
+			<div><dt>Tower</dt><dd>{ strings.ToUpper(state.Selected) }</dd></div>
+			<div><dt>Status</dt><dd>{ strings.ToUpper(state.Status) }</dd></div>
+			<div><dt>Last</dt><dd>{ state.LastAction }</dd></div>
+		</dl>
+	</div>
+}
+
+func gridWarsPlayLabel(status string) string {
+	if status == "playing" {
+		return "Pause"
+	}
+	if status == "paused" {
+		return "Resume"
+	}
+	return "Start"
+}
+
+func canyonPlayLabel(status string) string {
+	if status == "running" {
+		return "Pause"
+	}
+	if status == "paused" {
+		return "Resume"
+	}
+	return "Play wave"
+}

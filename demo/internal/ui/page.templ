@@ -410,6 +410,27 @@ templ Shell(title string, active string, nav []ExampleNav, content templpkg.Comp
 				.invaders-leaderboard th { color: #86efac; border-bottom-color: #14532d; }
 				.invaders-leaderboard td { border-bottom-color: #052e16; }
 				.invaders-leaderboard tr:first-child td { color: #fef08a; font-weight: 850; }
+				.arcade-card { background: #0b1020; border-color: #1f2a44; color: #dbeafe; }
+				.arcade-card .workbench-title { color: #bfdbfe; font-family: Menlo, Consolas, monospace; text-transform: uppercase; }
+				.gridwars-card { background: radial-gradient(circle at 50% 20%, #172554, #020617 68%); }
+				.canyon-card { background: linear-gradient(135deg, #221409, #102014 58%, #050505); }
+				.arcade-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(18rem, .75fr); gap: 1rem; padding: 1rem; }
+				@media (max-width: 980px) { .arcade-grid { grid-template-columns: 1fr; } }
+				.arcade-stage, .arcade-side { display: grid; gap: .85rem; align-content: start; min-width: 0; }
+				.arcade-canvas-shell { border: 1px solid #334155; border-radius: 8px; background: #020617; padding: .55rem; box-shadow: inset 0 0 0 1px rgba(148,163,184,.18); }
+				.arcade-canvas { display: block; width: 100%; aspect-ratio: 4 / 3; min-height: 22rem; border-radius: 4px; background: #020617; outline: none; }
+				.arcade-canvas:focus { box-shadow: inset 0 0 0 3px #60a5fa; }
+				.arcade-fragment, .arcade-datastar { border: 1px solid #334155; border-radius: 6px; background: rgba(2,6,23,.92); color: #dbeafe; padding: .75rem; min-width: 0; overflow: hidden; }
+				.arcade-button-row { display: flex; flex-wrap: wrap; gap: .45rem; margin-bottom: .65rem; }
+				.arcade-button-row button.active { outline: 2px solid var(--accent); box-shadow: 0 0 0 3px rgba(125,252,143,.18); }
+				.arcade-select-row { display: grid; grid-template-columns: 4.8rem minmax(0, 1fr) auto; gap: .45rem; align-items: center; margin-bottom: .55rem; }
+				.arcade-select-row label { color: #93c5fd; font-size: .68rem; font-weight: 850; text-transform: uppercase; }
+				.arcade-select-row select { min-width: 0; border: 1px solid #334155; border-radius: 5px; background: #020617; color: #dbeafe; padding: .42rem .5rem; }
+				.arcade-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin: .65rem 0 0; }
+				@media (max-width: 760px) { .arcade-facts, .arcade-select-row { grid-template-columns: 1fr; } }
+				.arcade-facts div { border: 1px solid #1e293b; border-radius: 5px; background: #020617; padding: .45rem .55rem; }
+				.arcade-facts dt { color: #93c5fd; font-size: .66rem; font-weight: 850; text-transform: uppercase; letter-spacing: .04em; }
+				.arcade-facts dd { margin: .16rem 0 0; color: #fef3c7; font-family: Menlo, Consolas, monospace; font-weight: 850; overflow-wrap: anywhere; }
 				.seed-card { background: linear-gradient(135deg, #f8fafc, #e0f7fb 70%); }
 				.seed-body { padding: 1rem; }
 				.seed-form { display: flex; gap: 1rem; flex-wrap: wrap; align-items: flex-end; margin-bottom: .8rem; }

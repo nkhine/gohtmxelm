@@ -20,6 +20,7 @@ var brokerScript = templ.Raw(gohtmxelm.BrowserScript(gohtmxelm.Options{
 		{URL: "/api/stream", Events: []string{
 			"store-hydrate", "store-change", "stopwatch-state", "statement-range-change",
 			"sim-frame", "auth-presence", "lattice-state", "butterfly-state", "invaders-state",
+			"gridwars-state", "canyon-state",
 		}},
 	},
 }))
@@ -27,7 +28,7 @@ var brokerScript = templ.Raw(gohtmxelm.BrowserScript(gohtmxelm.Options{
 var imuiScript = templ.Raw(gohtmxelm.IMUIScript(gohtmxelm.Options{
 	AssetPath: "/gohtmxelm",
 	Sources: []gohtmxelm.Source{
-		{URL: "/api/stream", Events: []string{"lattice-state", "butterfly-state", "invaders-state"}},
+		{URL: "/api/stream", Events: []string{"lattice-state", "butterfly-state", "invaders-state", "gridwars-state", "canyon-state"}},
 	},
 }))
 
