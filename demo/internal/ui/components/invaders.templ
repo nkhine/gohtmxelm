@@ -64,22 +64,16 @@ templ InvadersFragment(state invaders.State) {
 		<form class="invaders-start-form" hx-post="/api/invaders/command?action=start&source=htmx" hx-swap="none">
 			<label for="invaders-player">Player</label>
 			<input id="invaders-player" name="name" type="text" maxlength="18" value={ state.Player } placeholder="YOUR NAME" autocomplete="nickname"/>
-			<button class="btn-htmx" type="submit">{ startButtonLabel(state.Status) }</button>
 		</form>
 		<div class="fiveway-controls invaders-controls">
-			<button class="btn-htmx" type="button" hx-post="/api/invaders/command?action=toggle&source=htmx" hx-swap="none">{ pauseButtonLabel(state.Status) }</button>
-			<button class="btn-datastar" type="button" hx-post="/api/invaders/command?action=fire&source=htmx" hx-swap="none">Fire</button>
-			<div class="invaders-specials" aria-label="Special weapons">
-				<button class="btn-datastar invaders-key-button" type="button" title="Deploy charge weapon" hx-post="/api/invaders/command?action=charge&source=htmx" hx-swap="none" disabled?={ state.Charges == 0 }>
-					<span>C</span>
-					<small>{ fmt.Sprint(state.Charges) }</small>
-				</button>
-				<button class="btn-datastar invaders-key-button danger" type="button" title="Deploy nuclear option" hx-post="/api/invaders/command?action=nuke&source=htmx" hx-swap="none" disabled?={ state.Nukes == 0 }>
-					<span>N</span>
-					<small>{ fmt.Sprint(state.Nukes) }</small>
-				</button>
-			</div>
-			<button class="btn-htmx secondary" type="button" hx-post="/api/invaders/command?action=reset&source=htmx" hx-swap="none">Reset</button>
+			<button class="cassette-button" type="button" title="Move left" data-invaders-touch="left"><span class="cassette-icon icon-rew"></span><span>Left</span><kbd>A</kbd></button>
+			<button class="cassette-button fire" type="button" title="Fire laser" hx-post="/api/invaders/command?action=fire&source=htmx" hx-swap="none"><span class="cassette-icon icon-play"></span><span>Fire</span><kbd>Space</kbd></button>
+			<button class="cassette-button" type="button" title="Move right" data-invaders-touch="right"><span class="cassette-icon icon-ff"></span><span>Right</span><kbd>D</kbd></button>
+			<button class="cassette-button" type="button" title="Start, pause, or resume" hx-post={ resumeActionURL(state.Status) } hx-include="#invaders-player" hx-swap="none"><span class="cassette-icon icon-pause"></span><span>{ resumeButtonLabel(state.Status) }</span><kbd>P</kbd></button>
+			<button class="cassette-button charge" type="button" title="Depth charge" hx-post="/api/invaders/command?action=charge&source=htmx" hx-swap="none" disabled?={ state.Charges == 0 }><span class="cassette-icon icon-charge"></span><span>Depth Charge</span><kbd>C</kbd><small>{ fmt.Sprint(state.Charges) }</small></button>
+			<button class="cassette-button nuke" type="button" title="Nuclear option" hx-post="/api/invaders/command?action=nuke&source=htmx" hx-swap="none" disabled?={ state.Nukes == 0 }><span class="cassette-icon icon-rec"></span><span>Nuclear</span><kbd>N</kbd><small>{ fmt.Sprint(state.Nukes) }</small></button>
+			<button class="cassette-button stop" type="button" title="Reset cabinet" hx-post="/api/invaders/command?action=reset&source=htmx" hx-swap="none"><span class="cassette-icon icon-stop"></span><span>Reset</span><kbd>R</kbd></button>
+			<button class="cassette-button sound" type="button" title="Toggle sound" data-invaders-sound><span class="cassette-icon icon-speaker"></span><span>Sound</span><kbd>M</kbd></button>
 		</div>
 		<dl class="invaders-facts">
 			<div><dt>Score</dt><dd>{ fmt.Sprint(state.Score) }</dd></div>
@@ -87,6 +81,9 @@ templ InvadersFragment(state invaders.State) {
 			<div><dt>Wave</dt><dd>{ fmt.Sprint(state.Wave) }</dd></div>
 			<div><dt>Status</dt><dd>{ strings.ToUpper(state.Status) }</dd></div>
 			<div><dt>Weapon</dt><dd>{ strings.ToUpper(state.WeaponName) }</dd></div>
+			<div><dt>Accuracy</dt><dd>{ fmt.Sprint(state.Accuracy) }%</dd></div>
+			<div><dt>Destroyed</dt><dd>{ fmt.Sprint(state.Destroyed) }</dd></div>
+			<div><dt>Best</dt><dd>{ fmt.Sprint(state.PlayerStats.BestScore) }</dd></div>
 			<div><dt>Player</dt><dd>{ playerLabel(state.Player) }</dd></div>
 			<div><dt>Last</dt><dd>{ state.LastAction } via { state.LastSource }</dd></div>
 		</dl>
@@ -122,18 +119,21 @@ templ InvadersLeaderboard(scores []invaders.ScoreEntry) {
 	</div>
 }
 
-func startButtonLabel(status string) string {
-	if status == "playing" || status == "paused" {
-		return "New game"
+func resumeButtonLabel(status string) string {
+	if status == "playing" {
+		return "Pause"
 	}
-	return "Start game"
+	if status == "ready" || status == "name-required" || status == "game-over" {
+		return "Start"
+	}
+	return "Resume"
 }
 
-func pauseButtonLabel(status string) string {
-	if status == "playing" {
-		return "HTMX pause"
+func resumeActionURL(status string) string {
+	if status == "ready" || status == "name-required" || status == "game-over" {
+		return "/api/invaders/command?action=start&source=htmx"
 	}
-	return "HTMX resume"
+	return "/api/invaders/command?action=toggle&source=htmx"
 }
 
 func playerLabel(player string) string {

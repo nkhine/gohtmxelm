@@ -31,6 +31,28 @@ type InvaderExplosion struct {
 	Age  float64 `json:"age"`
 }
 
+type ScorePopup struct {
+	ID    string  `json:"id"`
+	X     float64 `json:"x"`
+	Y     float64 `json:"y"`
+	Value int     `json:"value"`
+	Age   float64 `json:"age"`
+}
+
+type ShieldFlash struct {
+	ID  string  `json:"id"`
+	X   float64 `json:"x"`
+	Y   float64 `json:"y"`
+	Age float64 `json:"age"`
+}
+
+type NukeBlast struct {
+	ID  string  `json:"id"`
+	X   float64 `json:"x"`
+	Y   float64 `json:"y"`
+	Age float64 `json:"age"`
+}
+
 type Bullet struct {
 	X      float64 `json:"x"`
 	Y      float64 `json:"y"`
@@ -61,33 +83,56 @@ type ScoreEntry struct {
 	At       time.Time `json:"at"`
 }
 
+type PlayerStats struct {
+	Name         string `json:"name"`
+	Games        int    `json:"games"`
+	BestScore    int    `json:"bestScore"`
+	HighestWave  int    `json:"highestWave"`
+	Destroyed    int    `json:"destroyed"`
+	ShotsFired   int    `json:"shotsFired"`
+	Hits         int    `json:"hits"`
+	UFOs         int    `json:"ufos"`
+	ChargesUsed  int    `json:"chargesUsed"`
+	NukesUsed    int    `json:"nukesUsed"`
+	LastScore    int    `json:"lastScore"`
+	LastDuration int64  `json:"lastDurationMs"`
+}
+
 type State struct {
-	Seq          uint64             `json:"seq"`
-	Status       string             `json:"status"`
-	Player       string             `json:"player"`
-	Score        int                `json:"score"`
-	Lives        int                `json:"lives"`
-	Wave         int                `json:"wave"`
-	ShipX        float64            `json:"shipX"`
-	Direction    float64            `json:"direction"`
-	Invaders     []Invader          `json:"invaders"`
-	Explosions   []InvaderExplosion `json:"explosions"`
-	PlayerShots  []Bullet           `json:"playerShots"`
-	EnemyShots   []Bullet           `json:"enemyShots"`
-	Shields      []ShieldBlock      `json:"shields"`
-	UFO          *BonusUFO          `json:"ufo,omitempty"`
-	BaseLine     float64            `json:"baseLine"`
-	WeaponLevel  int                `json:"weaponLevel"`
-	WeaponName   string             `json:"weaponName"`
-	Charges      int                `json:"charges"`
-	Nukes        int                `json:"nukes"`
-	Leaderboard  []ScoreEntry       `json:"leaderboard"`
-	LastAction   string             `json:"lastAction"`
-	LastSource   string             `json:"lastSource"`
-	StartedMs    int64              `json:"startedMs,omitempty"`
-	FinishedMs   int64              `json:"finishedMs,omitempty"`
-	PromptName   bool               `json:"promptName"`
-	InvaderPhase int                `json:"invaderPhase"`
+	Seq               uint64             `json:"seq"`
+	Status            string             `json:"status"`
+	Player            string             `json:"player"`
+	Score             int                `json:"score"`
+	Lives             int                `json:"lives"`
+	Wave              int                `json:"wave"`
+	ShipX             float64            `json:"shipX"`
+	Direction         float64            `json:"direction"`
+	Invaders          []Invader          `json:"invaders"`
+	Explosions        []InvaderExplosion `json:"explosions"`
+	ScorePopups       []ScorePopup       `json:"scorePopups"`
+	ShieldFlashes     []ShieldFlash      `json:"shieldFlashes"`
+	NukeBlasts        []NukeBlast        `json:"nukeBlasts"`
+	PlayerShots       []Bullet           `json:"playerShots"`
+	EnemyShots        []Bullet           `json:"enemyShots"`
+	Shields           []ShieldBlock      `json:"shields"`
+	UFO               *BonusUFO          `json:"ufo,omitempty"`
+	BaseLine          float64            `json:"baseLine"`
+	WeaponLevel       int                `json:"weaponLevel"`
+	WeaponName        string             `json:"weaponName"`
+	Charges           int                `json:"charges"`
+	Nukes             int                `json:"nukes"`
+	Leaderboard       []ScoreEntry       `json:"leaderboard"`
+	DailyLeaderboard  []ScoreEntry       `json:"dailyLeaderboard"`
+	WeeklyLeaderboard []ScoreEntry       `json:"weeklyLeaderboard"`
+	PlayerStats       PlayerStats        `json:"playerStats"`
+	Accuracy          int                `json:"accuracy"`
+	Destroyed         int                `json:"destroyed"`
+	LastAction        string             `json:"lastAction"`
+	LastSource        string             `json:"lastSource"`
+	StartedMs         int64              `json:"startedMs,omitempty"`
+	FinishedMs        int64              `json:"finishedMs,omitempty"`
+	PromptName        bool               `json:"promptName"`
+	InvaderPhase      int                `json:"invaderPhase"`
 }
 
 type Command struct {
@@ -98,35 +143,44 @@ type Command struct {
 }
 
 type Model struct {
-	mu          sync.Mutex
-	bc          *gohtmxelm.Broadcaster[State]
-	now         func() time.Time
-	scorePath   string
-	seq         uint64
-	status      string
-	player      string
-	score       int
-	lives       int
-	wave        int
-	shipX       float64
-	moveDir     float64
-	invDir      float64
-	invaders    []Invader
-	explosions  []InvaderExplosion
-	playerShots []Bullet
-	enemyShots  []Bullet
-	shields     []ShieldBlock
-	ufo         *BonusUFO
-	usedCharges int
-	usedNukes   int
-	leaderboard []ScoreEntry
-	last        string
-	source      string
-	started     time.Time
-	finished    time.Time
-	lastEnemy   time.Time
-	lastUFO     time.Time
-	phase       int
+	mu            sync.Mutex
+	bc            *gohtmxelm.Broadcaster[State]
+	now           func() time.Time
+	scorePath     string
+	statsPath     string
+	seq           uint64
+	status        string
+	player        string
+	score         int
+	lives         int
+	wave          int
+	shipX         float64
+	moveDir       float64
+	invDir        float64
+	invaders      []Invader
+	explosions    []InvaderExplosion
+	scorePopups   []ScorePopup
+	shieldFlashes []ShieldFlash
+	nukeBlasts    []NukeBlast
+	playerShots   []Bullet
+	enemyShots    []Bullet
+	shields       []ShieldBlock
+	ufo           *BonusUFO
+	usedCharges   int
+	usedNukes     int
+	leaderboard   []ScoreEntry
+	stats         map[string]PlayerStats
+	destroyed     int
+	shotsFired    int
+	hits          int
+	ufos          int
+	last          string
+	source        string
+	started       time.Time
+	finished      time.Time
+	lastEnemy     time.Time
+	lastUFO       time.Time
+	phase         int
 }
 
 const (
@@ -134,6 +188,7 @@ const (
 	invaderMaxHealth  = 3
 	chargeDetonationY = 0.50
 	chargeKillLimit   = 5
+	eventLifetime     = 0.90
 )
 
 func New(now func() time.Time, scorePath string) *Model {
@@ -144,6 +199,7 @@ func New(now func() time.Time, scorePath string) *Model {
 		bc:        gohtmxelm.NewBroadcaster[State](32),
 		now:       now,
 		scorePath: scorePath,
+		statsPath: statsPathFor(scorePath),
 		status:    "ready",
 		lives:     3,
 		wave:      1,
@@ -153,6 +209,7 @@ func New(now func() time.Time, scorePath string) *Model {
 		source:    "go",
 	}
 	m.leaderboard = loadScores(scorePath)
+	m.stats = loadStats(m.statsPath)
 	m.resetFieldLocked()
 	return m
 }
@@ -225,6 +282,14 @@ func (m *Model) Apply(cmd Command) State {
 		m.wave = 1
 		m.usedCharges = 0
 		m.usedNukes = 0
+		m.destroyed = 0
+		m.shotsFired = 0
+		m.hits = 0
+		m.ufos = 0
+		m.explosions = nil
+		m.scorePopups = nil
+		m.shieldFlashes = nil
+		m.nukeBlasts = nil
 		m.finished = time.Time{}
 		m.resetFieldLocked()
 		m.last = "reset cabinet"
@@ -273,9 +338,18 @@ func (m *Model) tick(dt float64, now time.Time) bool {
 	for i := range m.explosions {
 		m.explosions[i].Age += dt
 	}
+	for i := range m.scorePopups {
+		m.scorePopups[i].Age += dt
+	}
+	for i := range m.shieldFlashes {
+		m.shieldFlashes[i].Age += dt
+	}
+	for i := range m.nukeBlasts {
+		m.nukeBlasts[i].Age += dt
+	}
 
 	alive := m.aliveCountLocked()
-	speed := 0.030 + float64(m.wave)*0.005 + float64(55-alive)*0.00075
+	speed := invaderSpeed(m.wave, alive)
 	edge := false
 	for _, inv := range m.invaders {
 		if !inv.Alive {
@@ -306,12 +380,14 @@ func (m *Model) tick(dt float64, now time.Time) bool {
 	m.resolveCollisionsLocked()
 	m.pruneBulletsLocked()
 	m.pruneExplosionsLocked()
+	m.pruneEventsLocked()
 
 	if m.aliveCountLocked() == 0 {
 		m.wave++
+		m.addScorePopupLocked(0.5, 0.44, 250)
 		m.score += 250
 		m.resetFieldLocked()
-		m.last = "wave cleared"
+		m.last = fmt.Sprintf("wave %d incoming", m.wave)
 		m.seq++
 		return true
 	}
@@ -344,6 +420,14 @@ func (m *Model) startNewGameLocked(name string) {
 	m.ufo = nil
 	m.usedCharges = 0
 	m.usedNukes = 0
+	m.destroyed = 0
+	m.shotsFired = 0
+	m.hits = 0
+	m.ufos = 0
+	m.explosions = nil
+	m.scorePopups = nil
+	m.shieldFlashes = nil
+	m.nukeBlasts = nil
 	m.resetFieldLocked()
 }
 
@@ -394,6 +478,7 @@ func (m *Model) fireLocked() {
 	for _, offset := range offsets {
 		m.playerShots = append(m.playerShots, Bullet{X: clamp(m.shipX+offset, 0.04, 0.96), Y: 0.86, VY: -1.25, Kind: kind, Radius: radius, Pierce: pierce})
 	}
+	m.shotsFired += len(offsets)
 	m.last = "laser fired"
 }
 
@@ -406,6 +491,7 @@ func (m *Model) chargeLocked() {
 		return
 	}
 	m.usedCharges++
+	m.shotsFired++
 	m.playerShots = append(m.playerShots, Bullet{X: m.shipX, Y: 0.86, VY: -0.72, Kind: "charge", Radius: 0.12, Pierce: true})
 	m.last = "charge launched"
 }
@@ -419,13 +505,15 @@ func (m *Model) nukeLocked() {
 		return
 	}
 	m.usedNukes++
+	m.nukeBlasts = append(m.nukeBlasts, NukeBlast{ID: fmt.Sprintf("nuke-%d", m.seq), X: m.shipX, Y: 0.5})
 	killed := 0
 	for i := range m.invaders {
 		if !m.invaders[i].Alive {
 			continue
 		}
+		score := scoreFor(m.invaders[i].Kind)
 		m.killInvaderLocked(i)
-		m.score += scoreFor(m.invaders[i].Kind)
+		m.addScoreLocked(score, m.invaders[i].X, m.invaders[i].Y)
 		killed++
 	}
 	m.enemyShots = nil
@@ -485,7 +573,9 @@ func (m *Model) resolveCollisionsLocked() {
 			continue
 		}
 		if m.ufo != nil && m.ufo.Alive && math.Abs(m.ufo.X-shot.X) < 0.045+radius && between(m.ufo.Y, prevY, shot.Y, 0.018+radius) {
-			m.score += ufoScore(m.seq)
+			score := ufoScore(m.seq)
+			m.addScoreLocked(score, m.ufo.X, m.ufo.Y)
+			m.ufos++
 			m.ufo = nil
 			m.last = "bonus ufo hit"
 			if !shot.Pierce {
@@ -500,9 +590,11 @@ func (m *Model) resolveCollisionsLocked() {
 			}
 			if math.Abs(inv.X-shot.X) < 0.025+radius && between(inv.Y, prevY, shot.Y, 0.024+radius) {
 				inv.Health--
+				m.hits++
 				if inv.Health <= 0 {
+					score := scoreFor(inv.Kind)
 					m.killInvaderLocked(i)
-					m.score += scoreFor(inv.Kind)
+					m.addScoreLocked(score, inv.X, inv.Y)
 					m.last = "invader destroyed"
 				} else {
 					m.last = "invader damaged"
@@ -558,8 +650,9 @@ func (m *Model) blastLocked(x, y, radius float64, limit int) int {
 	}
 	for _, hit := range hits {
 		inv := m.invaders[hit.idx]
+		score := scoreFor(inv.Kind)
 		m.killInvaderLocked(hit.idx)
-		m.score += scoreFor(inv.Kind)
+		m.addScoreLocked(score, inv.X, inv.Y)
 	}
 	for i := range m.shields {
 		b := &m.shields[i]
@@ -568,6 +661,7 @@ func (m *Model) blastLocked(x, y, radius float64, limit int) int {
 		}
 		if math.Hypot(b.X-x, b.Y-y) <= radius*0.65 {
 			b.Health = 0
+			m.addShieldFlashLocked(b.X, b.Y)
 		}
 	}
 	return len(hits)
@@ -580,11 +674,34 @@ func (m *Model) killInvaderLocked(i int) {
 	}
 	inv.Alive = false
 	inv.Health = 0
+	m.destroyed++
 	m.explosions = append(m.explosions, InvaderExplosion{
 		ID:   fmt.Sprintf("%s-%d", inv.ID, m.seq),
 		X:    inv.X,
 		Y:    inv.Y,
 		Kind: inv.Kind,
+	})
+}
+
+func (m *Model) addScoreLocked(value int, x, y float64) {
+	m.score += value
+	m.addScorePopupLocked(x, y, value)
+}
+
+func (m *Model) addScorePopupLocked(x, y float64, value int) {
+	m.scorePopups = append(m.scorePopups, ScorePopup{
+		ID:    fmt.Sprintf("score-%d-%d", m.seq, len(m.scorePopups)),
+		X:     x,
+		Y:     y,
+		Value: value,
+	})
+}
+
+func (m *Model) addShieldFlashLocked(x, y float64) {
+	m.shieldFlashes = append(m.shieldFlashes, ShieldFlash{
+		ID: fmt.Sprintf("shield-%d-%d", m.seq, len(m.shieldFlashes)),
+		X:  x,
+		Y:  y,
 	})
 }
 
@@ -596,6 +713,7 @@ func (m *Model) hitShieldLocked(x, y0, y1, radius float64) bool {
 		}
 		if math.Abs(b.X-x) < 0.019+radius && between(b.Y, y0, y1, 0.020+radius) {
 			b.Health--
+			m.addShieldFlashLocked(b.X, b.Y)
 			return true
 		}
 	}
@@ -622,11 +740,37 @@ func (m *Model) pruneBulletsLocked() {
 func (m *Model) pruneExplosionsLocked() {
 	explosions := m.explosions[:0]
 	for _, exp := range m.explosions {
-		if exp.Age < 0.85 {
+		if exp.Age < eventLifetime {
 			explosions = append(explosions, exp)
 		}
 	}
 	m.explosions = explosions
+}
+
+func (m *Model) pruneEventsLocked() {
+	scorePopups := m.scorePopups[:0]
+	for _, popup := range m.scorePopups {
+		if popup.Age < eventLifetime {
+			scorePopups = append(scorePopups, popup)
+		}
+	}
+	m.scorePopups = scorePopups
+
+	shieldFlashes := m.shieldFlashes[:0]
+	for _, flash := range m.shieldFlashes {
+		if flash.Age < 0.36 {
+			shieldFlashes = append(shieldFlashes, flash)
+		}
+	}
+	m.shieldFlashes = shieldFlashes
+
+	nukeBlasts := m.nukeBlasts[:0]
+	for _, blast := range m.nukeBlasts {
+		if blast.Age < 1.25 {
+			nukeBlasts = append(nukeBlasts, blast)
+		}
+	}
+	m.nukeBlasts = nukeBlasts
 }
 
 func (m *Model) finishLocked() {
@@ -635,20 +779,24 @@ func (m *Model) finishLocked() {
 	}
 	m.status = "game-over"
 	m.finished = m.now()
-	if m.player != "" && m.score > 0 {
-		entry := ScoreEntry{
-			Name:     m.player,
-			Score:    m.score,
-			Wave:     m.wave,
-			Duration: m.finished.Sub(m.started).Milliseconds(),
-			At:       m.finished,
+	if m.player != "" {
+		duration := m.finished.Sub(m.started).Milliseconds()
+		if m.score > 0 {
+			entry := ScoreEntry{
+				Name:     m.player,
+				Score:    m.score,
+				Wave:     m.wave,
+				Duration: duration,
+				At:       m.finished,
+			}
+			m.leaderboard = append(m.leaderboard, entry)
+			sortScores(m.leaderboard)
+			if len(m.leaderboard) > 10 {
+				m.leaderboard = m.leaderboard[:10]
+			}
+			_ = saveScores(m.scorePath, m.leaderboard)
 		}
-		m.leaderboard = append(m.leaderboard, entry)
-		sortScores(m.leaderboard)
-		if len(m.leaderboard) > 10 {
-			m.leaderboard = m.leaderboard[:10]
-		}
-		_ = saveScores(m.scorePath, m.leaderboard)
+		m.updateStatsLocked(duration)
 	}
 	if m.last != "base line breached" && m.last != "ship hit" {
 		m.last = "game over"
@@ -658,6 +806,9 @@ func (m *Model) finishLocked() {
 func (m *Model) stateLocked() State {
 	inv := append([]Invader(nil), m.invaders...)
 	explosions := append([]InvaderExplosion(nil), m.explosions...)
+	scorePopups := append([]ScorePopup(nil), m.scorePopups...)
+	shieldFlashes := append([]ShieldFlash(nil), m.shieldFlashes...)
+	nukeBlasts := append([]NukeBlast(nil), m.nukeBlasts...)
 	playerShots := append([]Bullet(nil), m.playerShots...)
 	enemyShots := append([]Bullet(nil), m.enemyShots...)
 	shields := append([]ShieldBlock(nil), m.shields...)
@@ -667,34 +818,45 @@ func (m *Model) stateLocked() State {
 		ufo = &copy
 	}
 	board := append([]ScoreEntry(nil), m.leaderboard...)
+	daily := filterScoresSince(m.leaderboard, m.now().Add(-24*time.Hour), 10)
+	weekly := filterScoresSince(m.leaderboard, m.now().Add(-7*24*time.Hour), 10)
 	weaponLevel, weaponName := m.weaponLocked()
+	stats := m.currentStatsLocked()
 	return State{
-		Seq:          m.seq,
-		Status:       m.status,
-		Player:       m.player,
-		Score:        m.score,
-		Lives:        maxInt(0, m.lives),
-		Wave:         m.wave,
-		ShipX:        m.shipX,
-		Direction:    m.moveDir,
-		Invaders:     inv,
-		Explosions:   explosions,
-		PlayerShots:  playerShots,
-		EnemyShots:   enemyShots,
-		Shields:      shields,
-		UFO:          ufo,
-		BaseLine:     baseLine,
-		WeaponLevel:  weaponLevel,
-		WeaponName:   weaponName,
-		Charges:      m.availableChargesLocked(),
-		Nukes:        m.availableNukesLocked(),
-		Leaderboard:  board,
-		LastAction:   m.last,
-		LastSource:   m.source,
-		StartedMs:    unixMilliOrZero(m.started),
-		FinishedMs:   unixMilliOrZero(m.finished),
-		PromptName:   m.status == "ready" || m.status == "name-required",
-		InvaderPhase: m.phase,
+		Seq:               m.seq,
+		Status:            m.status,
+		Player:            m.player,
+		Score:             m.score,
+		Lives:             maxInt(0, m.lives),
+		Wave:              m.wave,
+		ShipX:             m.shipX,
+		Direction:         m.moveDir,
+		Invaders:          inv,
+		Explosions:        explosions,
+		ScorePopups:       scorePopups,
+		ShieldFlashes:     shieldFlashes,
+		NukeBlasts:        nukeBlasts,
+		PlayerShots:       playerShots,
+		EnemyShots:        enemyShots,
+		Shields:           shields,
+		UFO:               ufo,
+		BaseLine:          baseLine,
+		WeaponLevel:       weaponLevel,
+		WeaponName:        weaponName,
+		Charges:           m.availableChargesLocked(),
+		Nukes:             m.availableNukesLocked(),
+		Leaderboard:       board,
+		DailyLeaderboard:  daily,
+		WeeklyLeaderboard: weekly,
+		PlayerStats:       stats,
+		Accuracy:          accuracyPercent(m.hits, m.shotsFired),
+		Destroyed:         m.destroyed,
+		LastAction:        m.last,
+		LastSource:        m.source,
+		StartedMs:         unixMilliOrZero(m.started),
+		FinishedMs:        unixMilliOrZero(m.finished),
+		PromptName:        m.status == "ready" || m.status == "name-required",
+		InvaderPhase:      m.phase,
 	}
 }
 
@@ -735,6 +897,53 @@ func (m *Model) invadersReachedBaseLocked() bool {
 		}
 	}
 	return false
+}
+
+func (m *Model) updateStatsLocked(duration int64) {
+	if m.stats == nil {
+		m.stats = map[string]PlayerStats{}
+	}
+	stats := m.stats[m.player]
+	stats.Name = m.player
+	stats.Games++
+	stats.LastScore = m.score
+	stats.LastDuration = duration
+	stats.Destroyed += m.destroyed
+	stats.ShotsFired += m.shotsFired
+	stats.Hits += m.hits
+	stats.UFOs += m.ufos
+	stats.ChargesUsed += m.usedCharges
+	stats.NukesUsed += m.usedNukes
+	if m.score > stats.BestScore {
+		stats.BestScore = m.score
+	}
+	if m.wave > stats.HighestWave {
+		stats.HighestWave = m.wave
+	}
+	m.stats[m.player] = stats
+	_ = saveStats(m.statsPath, m.stats)
+}
+
+func (m *Model) currentStatsLocked() PlayerStats {
+	if m.player == "" {
+		return PlayerStats{}
+	}
+	stats := m.stats[m.player]
+	stats.Name = m.player
+	stats.LastScore = m.score
+	if m.score > stats.BestScore {
+		stats.BestScore = m.score
+	}
+	if m.wave > stats.HighestWave {
+		stats.HighestWave = m.wave
+	}
+	stats.Destroyed += m.destroyed
+	stats.ShotsFired += m.shotsFired
+	stats.Hits += m.hits
+	stats.UFOs += m.ufos
+	stats.ChargesUsed += m.usedCharges
+	stats.NukesUsed += m.usedNukes
+	return stats
 }
 
 func makeShields() []ShieldBlock {
@@ -811,10 +1020,16 @@ func (m *Model) availableNukesLocked() int {
 	return unlocked - m.usedNukes
 }
 
+func invaderSpeed(wave, alive int) float64 {
+	waveBoost := math.Min(float64(wave-1)*0.0065, 0.052)
+	pressure := math.Pow(float64(55-alive)/55, 1.25) * 0.072
+	return 0.028 + waveBoost + pressure
+}
+
 func enemyCadence(wave, alive int) time.Duration {
-	ms := 1050 - wave*85 - (55-alive)*8
-	if ms < 260 {
-		ms = 260
+	ms := 1120 - wave*70 - (55-alive)*7
+	if ms < 300 {
+		ms = 300
 	}
 	return time.Duration(ms) * time.Millisecond
 }
@@ -906,6 +1121,20 @@ func loadScores(path string) []ScoreEntry {
 	return scores
 }
 
+func filterScoresSince(scores []ScoreEntry, since time.Time, limit int) []ScoreEntry {
+	filtered := make([]ScoreEntry, 0, minInt(len(scores), limit))
+	for _, score := range scores {
+		if score.At.Before(since) {
+			continue
+		}
+		filtered = append(filtered, score)
+		if limit > 0 && len(filtered) >= limit {
+			break
+		}
+	}
+	return filtered
+}
+
 func saveScores(path string, scores []ScoreEntry) error {
 	if path == "" {
 		return nil
@@ -920,6 +1149,44 @@ func saveScores(path string, scores []ScoreEntry) error {
 	return os.WriteFile(path, append(b, '\n'), 0o644)
 }
 
+func statsPathFor(scorePath string) string {
+	if scorePath == "" {
+		return ""
+	}
+	ext := filepath.Ext(scorePath)
+	if ext == "" {
+		return scorePath + ".stats.json"
+	}
+	return strings.TrimSuffix(scorePath, ext) + ".stats" + ext
+}
+
+func loadStats(path string) map[string]PlayerStats {
+	stats := map[string]PlayerStats{}
+	if path == "" {
+		return stats
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return stats
+	}
+	_ = json.Unmarshal(b, &stats)
+	return stats
+}
+
+func saveStats(path string, stats map[string]PlayerStats) error {
+	if path == "" {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	b, err := json.MarshalIndent(stats, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(b, '\n'), 0o644)
+}
+
 func sortScores(scores []ScoreEntry) {
 	sort.Slice(scores, func(i, j int) bool {
 		if scores[i].Score == scores[j].Score {
@@ -927,4 +1194,18 @@ func sortScores(scores []ScoreEntry) {
 		}
 		return scores[i].Score > scores[j].Score
 	})
+}
+
+func accuracyPercent(hits, shots int) int {
+	if shots <= 0 {
+		return 0
+	}
+	return int(math.Round(float64(hits) / float64(shots) * 100))
+}
+
+func minInt(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
 }

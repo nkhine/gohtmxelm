@@ -130,7 +130,7 @@
 
   function applyInvaders(data) {
     if (!data || typeof data !== "object") return;
-    const key = [data.status, data.player, data.score, data.lives, data.wave, data.weaponName, data.charges, data.nukes, data.lastAction, data.lastSource].join("|");
+    const key = [data.status, data.player, data.score, data.lives, data.wave, data.weaponName, data.charges, data.nukes, data.accuracy, data.destroyed, data.lastAction, data.lastSource].join("|");
     if (key !== invadersFragmentKey) {
       invadersFragmentKey = key;
       log("sse", "htmx", `INVADERS seq=${data.seq} score=${data.score || 0} lives=${data.lives ?? "?"}`);
@@ -230,7 +230,44 @@
     if (e.target.closest(".invaders-controls button")) {
       setTimeout(() => document.getElementById("invaders-canvas")?.focus(), 0);
     }
+
+    const sound = e.target.closest("[data-invaders-sound]");
+    if (sound) {
+      e.preventDefault();
+      const muted = toggleInvadersSound();
+      const label = sound.querySelector("span:not(.cassette-icon)");
+      if (label) label.textContent = muted ? "Muted" : "Sound";
+      document.getElementById("invaders-canvas")?.focus();
+    }
   });
+
+  document.addEventListener("pointerdown", (e) => {
+    const touch = e.target.closest("[data-invaders-touch]");
+    if (!touch) return;
+    e.preventDefault();
+    const action = touch.dataset.invadersTouch;
+    if (action === "left" || action === "right") sendInvadersAction("move", { dir: action, source: "touch" });
+    if (action === "fire") sendInvadersAction("fire", { source: "touch" });
+    document.getElementById("invaders-canvas")?.focus();
+  });
+
+  document.addEventListener("pointerup", (e) => {
+    const touch = e.target.closest("[data-invaders-touch]");
+    if (!touch) return;
+    e.preventDefault();
+    if (touch.dataset.invadersTouch === "left" || touch.dataset.invadersTouch === "right") {
+      sendInvadersAction("stop", { source: "touch" });
+    }
+    document.getElementById("invaders-canvas")?.focus();
+  });
+
+  function sendInvadersAction(action, extra = {}) {
+    fetch("/api/invaders/command", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ command: { action, ...extra } }),
+    }).catch((err) => console.warn("invaders action failed", err));
+  }
 
   function setCallStatus(selector, text, good = true) {
     window.GoHTMXElmInteractions?.setStatus(selector, text, good);
@@ -387,11 +424,24 @@
     });
     window.GoHTMXElmIMUI.register("ArcadeInvaders", {
       init() {
-        return { state: null, keys: new Set(), lastMove: "", lastFire: 0, explosionSeq: 0, explosion: [] };
+        return {
+          state: null,
+          keys: new Set(),
+          lastMove: "",
+          lastFire: 0,
+          explosionSeq: 0,
+          explosion: [],
+          lastSeq: 0,
+          shakeUntil: 0,
+          waveUntil: 0,
+          waveText: "",
+          leaderboardTab: "all",
+        };
       },
       event(model, event, api) {
         if (event.name !== "invaders-state") return;
         const next = event.data;
+        reactToInvadersEvents(model, next);
         if (next?.status === "game-over" && next?.lastAction === "ship hit" && model.explosionSeq !== next.seq) {
           model.explosionSeq = next.seq;
           model.explosion = makeShipExplosion(next.shipX || 0.5, 0.88, next.seq || 1);
@@ -404,6 +454,11 @@
           api.canvas.focus();
           if (model.state?.status === "game-over") {
             const action = invadersGameOverActionAt(input.position, api.canvas);
+            if (["all", "daily", "weekly"].includes(action)) {
+              model.leaderboardTab = action;
+              api.invalidate();
+              return;
+            }
             if (action === "start") {
               const name = document.getElementById("invaders-player")?.value || model.state.player || "";
               api.command({ action: "start", source: "imui", name });
@@ -423,33 +478,48 @@
         }
         if (input.type === "keydown") {
           const key = input.key || "";
-          if (["ArrowLeft", "ArrowRight", "a", "A", "d", "D", " "].includes(key)) {
+          const keys = invadersKeys();
+          if (isInvadersControlKey(key, keys)) {
             input.preventDefault?.();
           }
           if (key === "Enter") {
             const name = document.getElementById("invaders-player")?.value || "";
             api.command({ action: "start", source: "imui", name });
           }
-          if (key === "p" || key === "P") api.command({ action: "toggle", source: "imui" });
-          if (key === " " || key === "f" || key === "F") fireInvaderLaser(model, api);
-          if (key === "b" || key === "B") api.command({ action: "charge", source: "imui" });
-          if (key === "n" || key === "N") api.command({ action: "nuke", source: "imui" });
-          if (key === "ArrowLeft" || key === "a" || key === "A") {
+          if (key === "p" || key === "P") {
+            if (!model.state || ["ready", "name-required", "game-over"].includes(model.state.status)) {
+              const name = document.getElementById("invaders-player")?.value || model.state?.player || "";
+              api.command({ action: "start", source: "imui", name });
+            } else {
+              api.command({ action: "toggle", source: "imui" });
+            }
+          }
+          if (key === "r" || key === "R") api.command({ action: "reset", source: "imui" });
+          if (key === "m" || key === "M") {
+            const muted = toggleInvadersSound();
+            const button = document.querySelector("[data-invaders-sound] span:not(.cassette-icon)");
+            if (button) button.textContent = muted ? "Muted" : "Sound";
+          }
+          if (keyMatches(key, keys.fire)) fireInvaderLaser(model, api);
+          if (keyMatches(key, keys.charge)) api.command({ action: "charge", source: "imui" });
+          if (keyMatches(key, keys.nuke)) api.command({ action: "nuke", source: "imui" });
+          if (keyMatches(key, keys.left)) {
             model.keys.add("left");
             setInvaderMove(model, api);
           }
-          if (key === "ArrowRight" || key === "d" || key === "D") {
+          if (keyMatches(key, keys.right)) {
             model.keys.add("right");
             setInvaderMove(model, api);
           }
         }
         if (input.type === "keyup") {
           const key = input.key || "";
-          if (key === "ArrowLeft" || key === "a" || key === "A") {
+          const keys = invadersKeys();
+          if (keyMatches(key, keys.left)) {
             model.keys.delete("left");
             setInvaderMove(model, api);
           }
-          if (key === "ArrowRight" || key === "d" || key === "D") {
+          if (keyMatches(key, keys.right)) {
             model.keys.delete("right");
             setInvaderMove(model, api);
           }
@@ -471,6 +541,32 @@
     if (dir === model.lastMove) return;
     model.lastMove = dir;
     api.command(dir ? { action: "move", source: "imui", dir } : { action: "stop", source: "imui" });
+  }
+
+  function reactToInvadersEvents(model, next) {
+    if (!next || next.seq === model.lastSeq) return;
+    const action = next.lastAction || "";
+    if (action.includes("ship hit")) {
+      model.shakeUntil = performance.now() + 420;
+      playInvadersSound("hit");
+    } else if (action.includes("destroyed") || action.includes("detonated") || action.includes("nuclear")) {
+      playInvadersSound("boom");
+    } else if (action.includes("laser fired")) {
+      playInvadersSound("laser");
+    } else if (action.includes("charge launched")) {
+      playInvadersSound("charge");
+    } else if (action.includes("bonus ufo")) {
+      playInvadersSound("ufo");
+    }
+    if (action.includes("wave") && action.includes("incoming")) {
+      model.waveUntil = performance.now() + 1600;
+      model.waveText = String(action).toUpperCase();
+      playInvadersSound("wave");
+    }
+    if (next.status === "playing" && model.state?.status !== "playing") {
+      playInvadersSound("start");
+    }
+    model.lastSeq = next.seq;
   }
 
   function fireInvaderLaser(model, api) {
@@ -507,12 +603,18 @@
       return;
     }
 
+    ctx.save();
+    const shake = invadersShake(model);
+    ctx.translate(shake.x, shake.y);
     for (const inv of state.invaders || []) {
       if (!inv.alive) continue;
       drawPixelInvader(ctx, inv.x * w, inv.y * h, Math.max(2.2, w / 260), inv.kind || 1, state.invaderPhase || 0, inv.health || 3);
     }
     for (const exp of state.explosions || []) {
       drawInvaderExplosion(ctx, exp, w, h, Math.max(2.2, w / 260));
+    }
+    for (const popup of state.scorePopups || []) {
+      drawScorePopup(ctx, popup, w, h);
     }
     if (state.ufo && state.ufo.alive) {
       drawBonusUFO(ctx, state.ufo.x * w, state.ufo.y * h, Math.max(2.4, w / 245));
@@ -523,6 +625,8 @@
       ctx.fillStyle = `rgba(125, 252, 143, ${alpha})`;
       ctx.fillRect(b.x * w - w * 0.009, b.y * h - h * 0.008, w * 0.018, h * 0.016);
     }
+    for (const flash of state.shieldFlashes || []) drawShieldFlash(ctx, flash, w, h);
+    for (const blast of state.nukeBlasts || []) drawNukeBlast(ctx, blast, w, h);
     for (const shot of state.playerShots || []) drawLaser(ctx, shot.x * w, shot.y * h, -1, shotColour(shot), shot);
     for (const shot of state.enemyShots || []) drawLaser(ctx, shot.x * w, shot.y * h, 1, "#fb7185", shot);
     if (state.status === "game-over" && state.lastAction === "ship hit") {
@@ -530,14 +634,18 @@
     } else {
       drawPlayerCannon(ctx, state.shipX * w, h * 0.88, Math.max(2.4, w / 240), state.lives);
     }
+    ctx.restore();
+
+    drawInvadersHudExtras(ctx, w, h, state);
+    if (model.waveUntil > performance.now()) drawWaveBanner(ctx, w, h, model.waveText);
 
     const status = state.status || "ready";
     if (status === "ready" || status === "name-required") {
-      drawInvadersOverlay(ctx, w, h, "INSERT PLAYER NAME", "ENTER OR CLICK TO START");
+      drawAttractMode(ctx, w, h, state);
     } else if (status === "paused") {
       drawInvadersOverlay(ctx, w, h, "PAUSED", "P OR BUTTON TO RESUME");
     } else if (status === "game-over") {
-      drawInvadersGameOver(ctx, w, h, state);
+      drawInvadersGameOver(ctx, w, h, state, model.leaderboardTab);
     }
 
     ctx.save();
@@ -545,7 +653,8 @@
     ctx.textBaseline = "bottom";
     ctx.font = `${Math.max(10, Math.floor(w / 76))}px Menlo, Consolas, monospace`;
     ctx.fillStyle = "#86efac";
-    ctx.fillText(`IMUI: arrows/A-D move, space fires, B charge (${state.charges || 0}), N nuke (${state.nukes || 0}), P pauses`, 18, h - 14);
+    const keys = invadersKeys();
+    ctx.fillText(`${keyLabel(keys.left)}/${keyLabel(keys.right)} MOVE  ${keyLabel(keys.fire)} FIRE  ${keyLabel(keys.charge)} CHARGE (${state.charges || 0})  ${keyLabel(keys.nuke)} NUKE (${state.nukes || 0})  P PAUSE`, 18, h - 14);
     ctx.restore();
     drawScanlines(ctx, w, h);
   }
@@ -637,6 +746,102 @@
       }
     }
     ctx.restore();
+  }
+
+  function drawScorePopup(ctx, popup, w, h) {
+    const age = Math.max(0, popup.age || 0);
+    const alpha = clamp(1 - age / 0.9, 0, 1);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `${Math.max(10, Math.floor(w / 64))}px Menlo, Consolas, monospace`;
+    ctx.fillStyle = "#fef08a";
+    ctx.fillText(`+${popup.value || 0}`, (popup.x || 0) * w, (popup.y || 0) * h - age * 34);
+    ctx.restore();
+  }
+
+  function drawShieldFlash(ctx, flash, w, h) {
+    const age = Math.max(0, flash.age || 0);
+    const alpha = clamp(1 - age / 0.36, 0, 1);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = "#fef08a";
+    ctx.lineWidth = 2;
+    ctx.strokeRect((flash.x || 0) * w - w * 0.013, (flash.y || 0) * h - h * 0.012, w * 0.026, h * 0.024);
+    ctx.restore();
+  }
+
+  function drawNukeBlast(ctx, blast, w, h) {
+    const age = Math.max(0, blast.age || 0);
+    const t = clamp(age / 1.25, 0, 1);
+    ctx.save();
+    ctx.globalAlpha = 1 - t;
+    ctx.strokeStyle = "#fef08a";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc((blast.x || 0.5) * w, (blast.y || 0.5) * h, t * Math.max(w, h) * 0.72, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = (1 - t) * 0.22;
+    ctx.fillStyle = "#ef4444";
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+  }
+
+  function drawInvadersHudExtras(ctx, w, h, state) {
+    ctx.save();
+    ctx.textBaseline = "top";
+    ctx.font = `${Math.max(10, Math.floor(w / 70))}px Menlo, Consolas, monospace`;
+    ctx.fillStyle = state.charges > 0 ? "#67e8f9" : "#475569";
+    ctx.fillText(`C:${state.charges || 0}`, 18, 36);
+    ctx.fillStyle = state.nukes > 0 ? "#fb7185" : "#475569";
+    ctx.fillText(`N:${state.nukes || 0}`, 68, 36);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#86efac";
+    ctx.fillText(`ACC ${state.accuracy || 0}%`, w - 18, 36);
+    ctx.restore();
+  }
+
+  function drawWaveBanner(ctx, w, h, text) {
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `${Math.max(18, Math.floor(w / 30))}px Menlo, Consolas, monospace`;
+    ctx.fillStyle = "#fef08a";
+    ctx.fillText(text || "WAVE INCOMING", w / 2, h * 0.34);
+    ctx.restore();
+  }
+
+  function drawAttractMode(ctx, w, h, state) {
+    const t = performance.now() / 1000;
+    const y = h * 0.30 + Math.sin(t * 2.2) * 5;
+    ctx.save();
+    ctx.fillStyle = "rgba(0, 0, 0, .78)";
+    ctx.fillRect(w * 0.16, h * 0.25, w * 0.68, h * 0.32);
+    ctx.strokeStyle = "#7dfc8f";
+    ctx.strokeRect(w * 0.16, h * 0.25, w * 0.68, h * 0.32);
+    drawPixelInvader(ctx, w * 0.36, y, Math.max(3, w / 180), 1, Math.floor(t * 10), 3);
+    drawPixelInvader(ctx, w * 0.50, y, Math.max(3, w / 180), 2, Math.floor(t * 10), 3);
+    drawPixelInvader(ctx, w * 0.64, y, Math.max(3, w / 180), 3, Math.floor(t * 10), 3);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.font = `${Math.max(18, Math.floor(w / 28))}px Menlo, Consolas, monospace`;
+    ctx.fillStyle = "#7dfc8f";
+    ctx.fillText("SPACE INVADERS", w / 2, h * 0.43);
+    ctx.font = `${Math.max(11, Math.floor(w / 58))}px Menlo, Consolas, monospace`;
+    ctx.fillStyle = "#fef08a";
+    ctx.fillText(state.status === "name-required" ? "ENTER PILOT NAME" : "PRESS ENTER OR CLICK START", w / 2, h * 0.50);
+    ctx.restore();
+  }
+
+  function invadersShake(model) {
+    const left = (model.shakeUntil || 0) - performance.now();
+    if (left <= 0) return { x: 0, y: 0 };
+    const strength = Math.min(8, left / 45);
+    return {
+      x: Math.sin(left * 0.18) * strength,
+      y: Math.cos(left * 0.24) * strength * 0.7,
+    };
   }
 
   function drawPlayerCannon(ctx, x, y, unit, lives) {
@@ -775,7 +980,7 @@
     ctx.restore();
   }
 
-  function drawInvadersGameOver(ctx, w, h, state) {
+  function drawInvadersGameOver(ctx, w, h, state, tab = "all") {
     const x = w * 0.17;
     const y = h * 0.13;
     const width = w * 0.66;
@@ -793,21 +998,27 @@
     ctx.fillText("GAME OVER", w / 2, y + 16);
     ctx.font = `${Math.max(12, Math.floor(w / 58))}px Menlo, Consolas, monospace`;
     ctx.fillStyle = "#fef08a";
-    ctx.fillText(`FINAL SCORE ${padScore(state.score || 0)}`, w / 2, y + 58);
+    ctx.fillText(`FINAL SCORE ${padScore(state.score || 0)}  CONTINUE?`, w / 2, y + 58);
+
+    const tabs = invadersLeaderboardTabs(w, h);
+    drawArcadeButton(ctx, tabs.all, "ALL", tab === "all" ? "#fef08a" : "#7dfc8f");
+    drawArcadeButton(ctx, tabs.daily, "DAILY", tab === "daily" ? "#fef08a" : "#7dfc8f");
+    drawArcadeButton(ctx, tabs.weekly, "WEEK", tab === "weekly" ? "#fef08a" : "#7dfc8f");
 
     ctx.textAlign = "left";
     ctx.fillStyle = "#86efac";
-    ctx.fillText("RANK", x + 34, y + 100);
-    ctx.fillText("PILOT", x + width * 0.28, y + 100);
-    ctx.fillText("SCORE", x + width * 0.56, y + 100);
-    ctx.fillText("WAVE", x + width * 0.78, y + 100);
-    const scores = (state.leaderboard || []).slice(0, 10);
+    ctx.fillText("RANK", x + 34, y + 126);
+    ctx.fillText("PILOT", x + width * 0.28, y + 126);
+    ctx.fillText("SCORE", x + width * 0.56, y + 126);
+    ctx.fillText("WAVE", x + width * 0.78, y + 126);
+    const board = tab === "daily" ? state.dailyLeaderboard : tab === "weekly" ? state.weeklyLeaderboard : state.leaderboard;
+    const scores = (board || []).slice(0, 10);
     if (!scores.length) {
       ctx.fillStyle = "#94a3b8";
-      ctx.fillText("NO SCORES YET", x + 34, y + 132);
+      ctx.fillText("NO SCORES YET", x + 34, y + 158);
     }
     scores.forEach((entry, index) => {
-      const rowY = y + 132 + index * 24;
+      const rowY = y + 158 + index * 21;
       ctx.fillStyle = entry.name === state.player && entry.score === state.score ? "#fef08a" : "#bbf7d0";
       ctx.fillText(String(index + 1).padStart(2, "0"), x + 42, rowY);
       ctx.fillText(String(entry.name || "---").slice(0, 12), x + width * 0.28, rowY);
@@ -831,6 +1042,17 @@
     };
   }
 
+  function invadersLeaderboardTabs(w, h) {
+    const bw = Math.min(88, w * 0.105);
+    const bh = 26;
+    const y = h * 0.245;
+    return {
+      all: { x: w / 2 - bw * 1.5 - 10, y, w: bw, h: bh },
+      daily: { x: w / 2 - bw / 2, y, w: bw, h: bh },
+      weekly: { x: w / 2 + bw / 2 + 10, y, w: bw, h: bh },
+    };
+  }
+
   function drawArcadeButton(ctx, box, label, colour) {
     ctx.strokeStyle = colour;
     ctx.fillStyle = "rgba(0, 0, 0, .9)";
@@ -846,6 +1068,10 @@
 
   function invadersGameOverActionAt(position, canvas) {
     const rect = canvas.getBoundingClientRect();
+    const tabs = invadersLeaderboardTabs(rect.width, rect.height);
+    if (pointInBox(position, tabs.all)) return "all";
+    if (pointInBox(position, tabs.daily)) return "daily";
+    if (pointInBox(position, tabs.weekly)) return "weekly";
     const buttons = invadersGameOverButtons(rect.width, rect.height);
     if (pointInBox(position, buttons.start)) return "start";
     if (pointInBox(position, buttons.exit)) return "exit";
@@ -886,6 +1112,82 @@
       hash = Math.imul(hash, 16777619);
     }
     return hash >>> 0;
+  }
+
+  function invadersKeys() {
+    return { left: "ArrowLeft,a", right: "ArrowRight,d", fire: " ", charge: "c", nuke: "n" };
+  }
+
+  function isInvadersControlKey(key, keys) {
+    return key === "p" || key === "P" || key === "r" || key === "R" || key === "m" || key === "M" ||
+      keyMatches(key, keys.left) ||
+      keyMatches(key, keys.right) ||
+      keyMatches(key, keys.fire) ||
+      keyMatches(key, keys.charge) ||
+      keyMatches(key, keys.nuke);
+  }
+
+  function keyMatches(key, list) {
+    return String(list || "").split(",").map((item) => item.trim()).some((item) => {
+      if (!item && key === " ") return true;
+      return item === key || item.toLowerCase() === key.toLowerCase();
+    });
+  }
+
+  function keyLabel(list) {
+    const first = String(list || "").split(",")[0] || "";
+    if (first === " ") return "SPACE";
+    return first.replace("Arrow", "").toUpperCase();
+  }
+
+  let invadersAudio = null;
+
+  function toggleInvadersSound() {
+    const muted = !invadersMuted();
+    localStorage.setItem("invadersMuted", muted ? "1" : "0");
+    if (!muted) ensureInvadersAudio();
+    return muted;
+  }
+
+  function invadersMuted() {
+    return localStorage.getItem("invadersMuted") === "1";
+  }
+
+  function ensureInvadersAudio() {
+    if (invadersMuted()) return null;
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContext) return null;
+    if (!invadersAudio) invadersAudio = new AudioContext();
+    if (invadersAudio.state === "suspended") invadersAudio.resume().catch(() => {});
+    return invadersAudio;
+  }
+
+  function playInvadersSound(kind) {
+    const audio = ensureInvadersAudio();
+    if (!audio) return;
+    const now = audio.currentTime;
+    const gain = audio.createGain();
+    gain.connect(audio.destination);
+    const osc = audio.createOscillator();
+    osc.type = kind === "boom" || kind === "hit" ? "square" : "triangle";
+    osc.connect(gain);
+    const table = {
+      laser: [880, 0.045, 0.035],
+      charge: [220, 0.18, 0.07],
+      boom: [90, 0.24, 0.10],
+      hit: [130, 0.28, 0.12],
+      ufo: [520, 0.20, 0.045],
+      wave: [330, 0.22, 0.06],
+      start: [660, 0.12, 0.045],
+    };
+    const [freq, dur, vol] = table[kind] || table.laser;
+    osc.frequency.setValueAtTime(freq, now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(40, freq * 0.42), now + dur);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(vol, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    osc.start(now);
+    osc.stop(now + dur + 0.02);
   }
 
   function nearestNode(state, position, canvas) {
