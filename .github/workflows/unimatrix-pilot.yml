@@ -1,0 +1,74 @@
+name: Unimatrix convergence pilot
+on:
+  push:
+    branches: [unimatrix/convergence-pilot]
+permissions:
+  contents: read
+jobs:
+  baseline:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    env:
+      SUBJECT_SOURCE: 1876ff9d80df6a5615cd2c5ee2fde7fae1984ac5
+      RELEASE_SOURCE: 6c8b6b4d8396540cc8df52c48174df00035501dc
+      RELEASE_VERSION: 0.1.0
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: harness
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 1876ff9d80df6a5615cd2c5ee2fde7fae1984ac5
+          path: subject
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: abakuc/unimatrix
+          ref: 6c8b6b4d8396540cc8df52c48174df00035501dc
+          path: verifier
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - name: Prepare pinned source and test dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          test "$(git -C subject rev-parse HEAD)" = "$SUBJECT_SOURCE"
+          git -C subject archive HEAD > "$RUNNER_TEMP/subject.tar"
+          sha256sum "$RUNNER_TEMP/subject.tar" > evidence/source-archive.sha256
+          go version > evidence/go-version.txt
+          go env -json > evidence/go-environment.json
+          cd subject
+          go mod download
+          go tool templ generate > ../evidence/generation.log 2>&1
+          git diff --exit-code -- go.mod go.sum
+      - name: Authenticate released Unimatrix before execution
+        shell: bash
+        run: |
+          set -euo pipefail
+          node verifier/verification/release/public-download.mjs
+          node -e "require('fs').writeFileSync('evidence/release-root',Buffer.from(require('fs').readFileSync('verifier/verification/release/production-key.hex','utf8').trim(),'hex'))"
+          node verifier/verification/release/verify.mjs public-release/release.dsse.json evidence/release-root "$RELEASE_SOURCE" "$RELEASE_VERSION" public-release/assets > evidence/release-authentication.json
+          chmod 700 public-release/assets/unimatrix-linux-x86_64
+      - name: Vet and run uncached race tests with external network disabled
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd subject
+          go vet ./... > ../evidence/vet.log 2>&1
+          sudo unshare --net -- bash -c 'set -e; ip link set lo up; exec runuser -u runner -- env GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off "$1" test -mod=readonly -race -count=1 -timeout=10m -json ./...' -- "$(command -v go)" > ../evidence/tests.jsonl 2> ../evidence/tests.stderr
+      - name: Bind scoped evidence using released Unimatrix
+        run: node harness/verification/unimatrix/bind.mjs
+      - name: Retain original evidence without local download
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: unimatrix-convergence-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 30
+          if-no-files-found: error
+          path: evidence/
