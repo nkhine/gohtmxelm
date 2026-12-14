@@ -518,6 +518,29 @@ Override that path if needed:
 make dev DATASTAR_SRC=/path/to/datastar/bundles/datastar.js
 ```
 
+## Reusable proof package
+
+CI runs this project's tests and separately verifies the published
+[Conditional snapshot convergence 0.1.0 knowledge package](https://github.com/abakuc/unimatrix/tree/76cad7b8f96f706ccc281fbb5ca9e1757cea9b31/knowledge/snapshot-convergence).
+Its [Lean statements and proofs](https://github.com/abakuc/unimatrix/blob/76cad7b8f96f706ccc281fbb5ca9e1757cea9b31/knowledge/snapshot-convergence/Snapshot.lean)
+and [Allium specification](https://github.com/abakuc/unimatrix/blob/76cad7b8f96f706ccc281fbb5ca9e1757cea9b31/knowledge/snapshot-convergence/snapshot.allium)
+are reusable knowledge, maintained separately from Unimatrix's implementation examples.
+The [immutable release](https://github.com/abakuc/unimatrix/releases/tag/knowledge-snapshot-convergence-v0.1.0)
+contains the portable proof bundle and expected verification request.
+
+The theorem assumes delivery or rehydration of the current snapshot, bounded
+versions and consistent payloads at the current version. It does not prove delivery
+will occur. No formal correspondence between this project's Go/browser implementation
+and that model has been established. Passing project tests and replaying the generic
+proof are distinct results, not a combined proof of application convergence.
+Unimatrix's separate finite Bend admission model qualifies assumption guards; it
+is not a Bend proof of this project.
+
+Original evidence stays in this repository's Actions runs. The
+[verification tracking issue](https://github.com/nkhine/gohtmxelm/issues/15) links
+the current default-branch report; artifacts have a 30-day retention period.
+No proof implementation is copied into this project.
+
 ## Testing the pattern
 
 The contract this library makes is **convergence**: after writes stop and the
