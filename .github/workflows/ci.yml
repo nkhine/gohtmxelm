@@ -1,28 +1,48 @@
-name: Inspect retained test evidence
+name: Qualify convergence fixture race repair
 on:
   workflow_dispatch:
 permissions:
-  actions: read
   contents: read
 jobs:
-  inspect:
+  regression:
     runs-on: ubuntu-22.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          github-token: ${{ github.token }}
-          run-id: '49189425085'
-          name: project-tests-49189425085-1
-          path: ${{ runner.temp }}/retained
-      - name: Inspect bounded failure observations without executing artifacts
-        env:
-          EVIDENCE: ${{ runner.temp }}/retained/.unimatrix-tests.jsonl
+          ref: 184662a0bbbb2d773a5c425667b26ac24ccace51
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - name: Prepare test dependencies
+        run: |
+          go mod download
+          go tool templ generate
+          git diff --exit-code -- go.mod go.sum
+      - name: Reproduce old race and qualify repaired fixture with unchanged race detector
         shell: bash
         run: |
           set -euo pipefail
-          test "$(wc -c < "$EVIDENCE")" -lt 4194304
-          jq -s '[.[] | select(.Action == "fail") | {Package,Test,Elapsed}]' "$EVIDENCE"
-          jq -sr '. as $all | [$all[] | select(.Action == "fail" and .Test != null) | [.Package,.Test]] as $failed | [$all[] | select(.Action == "output") | select([.Package,.Test] as $key | $failed | index($key)) | .Output] | .[:80][]' "$EVIDENCE"
-          jq -sr '[.[] | select(.Action == "output") | .Output | select(test("DATA RACE|Error|panic|fatal|timed out"))] | .[:20][]' "$EVIDENCE"
-          jq -sr '[.[] | select(.Action == "output") | .Output] | join("") | split("\n") | . as $lines | to_entries | map(select(.value | contains("WARNING: DATA RACE")) | .key) | .[] as $i | $lines[$i:($i+65)][]' "$EVIDENCE"
+          test "$(git rev-parse HEAD)" = 184662a0bbbb2d773a5c425667b26ac24ccace51
+          mkdir -p evidence
+          git show d30cba42a37ca0a717b83b941e7c8cd07fc81f8f:serve_contract_test.go > serve_contract_test.go
+          set +e
+          sudo unshare --net -- bash -c 'set -e; ip link set lo up; exec runuser -u runner -- env GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off "$1" test -race -count=100 -run "^TestServe_ConvergesAfterDropViaReHydrate$" .' -- "$(command -v go)" > evidence/baseline.log 2>&1
+          baseline_status=$?
+          set -e
+          test "$baseline_status" -ne 0
+          grep -q 'WARNING: DATA RACE' evidence/baseline.log
+          git restore --source=HEAD -- serve_contract_test.go
+          sudo unshare --net -- bash -c 'set -e; ip link set lo up; exec runuser -u runner -- env GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off "$1" test -race -count=100 -run "^TestServe_ConvergesAfterDropViaReHydrate$" .' -- "$(command -v go)" 2>&1 | tee evidence/repaired.log
+          git diff --exit-code -- serve_contract_test.go
+          printf 'CONVERGENCE_FIXTURE_REGRESSION candidate=184662a0bbbb2d773a5c425667b26ac24ccace51 baseline=d30cba42a37ca0a717b83b941e7c8cd07fc81f8f baseline_race_detected=true repaired_repetitions=100 repaired=passed network=disabled\n'
+      - name: Retain remote regression evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: fixture-regression-${{ github.run_id }}
+          path: evidence/
+          retention-days: 30
