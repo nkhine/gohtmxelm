@@ -25,3 +25,4 @@ jobs:
           jq -s '[.[] | select(.Action == "fail") | {Package,Test,Elapsed}]' "$EVIDENCE"
           jq -sr '. as $all | [$all[] | select(.Action == "fail" and .Test != null) | [.Package,.Test]] as $failed | [$all[] | select(.Action == "output") | select([.Package,.Test] as $key | $failed | index($key)) | .Output] | .[:80][]' "$EVIDENCE"
           jq -sr '[.[] | select(.Action == "output") | .Output | select(test("DATA RACE|Error|panic|fatal|timed out"))] | .[:20][]' "$EVIDENCE"
+          jq -sr '[.[] | select(.Action == "output") | .Output] | join("") | split("\n") | . as $lines | to_entries | map(select(.value | contains("WARNING: DATA RACE")) | .key) | .[] as $i | $lines[$i:($i+65)][]' "$EVIDENCE"
