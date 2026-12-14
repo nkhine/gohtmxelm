@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -112,6 +113,10 @@ func TestServe_ConvergesAfterDropViaReHydrate(t *testing.T) {
 		// First connection: hydrate, receive one update, then a drop (we stop
 		// reading and disconnect before the second update is consumed).
 		view := connectAndCollect(t, b, auth)
+		initial := view.latest()
+		if initial.Version != 0 || initial.Data == nil || len(initial.Data) != 0 {
+			t.Fatalf("initial hydration was not complete: %+v", initial)
+		}
 
 		auth.Version, auth.Data["a"] = 1, "1"
 		b.Publish(*auth)
@@ -253,13 +258,16 @@ func connectAndCollect(t *testing.T, b *Broadcaster[snapshot], auth *snapshot) *
 	if err != nil {
 		t.Fatalf("NewStream: %v", err)
 	}
-	hydrated := *auth // capture authoritative state at connect time
+	// A snapshot owns its map; a shallow copy would share later authoritative writes.
+	hydrated := snapshot{Version: auth.Version, Data: maps.Clone(auth.Data)}
 	go func() {
 		_ = Serve(s, b,
 			func(s *Stream) error { return s.Send("hydrate", hydrated) },
 			func(s *Stream, ev snapshot) error { return s.Send("update", ev) },
 		)
 	}()
+	// Establish subscription and complete hydration before the caller publishes.
+	synctest.Wait()
 	return &collector{w: w, cancel: cancel}
 }
 
