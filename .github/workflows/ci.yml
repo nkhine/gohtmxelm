@@ -22,23 +22,30 @@ jobs:
           go mod download
           go tool templ generate
           git diff --exit-code -- go.mod go.sum
-      - name: Reproduce old race and qualify repaired fixture with unchanged race detector
+      - name: Qualify repaired fixture and reject removed readiness guard
         shell: bash
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = 184662a0bbbb2d773a5c425667b26ac24ccace51
           mkdir -p evidence
-          git show d30cba42a37ca0a717b83b941e7c8cd07fc81f8f:serve_contract_test.go > serve_contract_test.go
-          set +e
-          sudo unshare --net -- bash -c 'set -e; ip link set lo up; exec runuser -u runner -- env GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off "$1" test -race -count=100 -run "^TestServe_ConvergesAfterDropViaReHydrate$" .' -- "$(command -v go)" > evidence/baseline.log 2>&1
-          baseline_status=$?
-          set -e
-          test "$baseline_status" -ne 0
-          grep -q 'WARNING: DATA RACE' evidence/baseline.log
-          git restore --source=HEAD -- serve_contract_test.go
           sudo unshare --net -- bash -c 'set -e; ip link set lo up; exec runuser -u runner -- env GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off "$1" test -race -count=100 -run "^TestServe_ConvergesAfterDropViaReHydrate$" .' -- "$(command -v go)" 2>&1 | tee evidence/repaired.log
           git diff --exit-code -- serve_contract_test.go
-          printf 'CONVERGENCE_FIXTURE_REGRESSION candidate=184662a0bbbb2d773a5c425667b26ac24ccace51 baseline=d30cba42a37ca0a717b83b941e7c8cd07fc81f8f baseline_race_detected=true repaired_repetitions=100 repaired=passed network=disabled\n'
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('serve_contract_test.go')
+          s=p.read_text()
+          guard='\t// Establish subscription and complete hydration before the caller publishes.\n\tsynctest.Wait()\n'
+          assert s.count(guard)==1
+          p.write_text(s.replace(guard,''))
+          PY
+          set +e
+          sudo unshare --net -- bash -c 'set -e; ip link set lo up; exec runuser -u runner -- env GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off "$1" test -race -count=100 -run "^TestServe_ConvergesAfterDropViaReHydrate$" .' -- "$(command -v go)" > evidence/removed-readiness-guard.log 2>&1
+          control_status=$?
+          set -e
+          test "$control_status" -ne 0
+          grep -q 'initial hydration was not complete' evidence/removed-readiness-guard.log
+          git restore --source=HEAD -- serve_contract_test.go
+          printf 'CONVERGENCE_FIXTURE_REGRESSION candidate=184662a0bbbb2d773a5c425667b26ac24ccace51 repaired_repetitions=100 repaired=passed readiness_guard_removal=rejected network=disabled\n'
       - name: Retain remote regression evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
