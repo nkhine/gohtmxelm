@@ -30,7 +30,7 @@ jobs:
           sudo unshare --net -- bash -c 'set -e; ip link set lo up; exec runuser -u runner -- env GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off "$1" vet ./...' -- "$(command -v go)"
           sudo unshare --net -- bash -c 'set -e; ip link set lo up; exec runuser -u runner -- env GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off "$1" test -mod=readonly -race -count=1 -timeout=10m -json ./...' -- "$(command -v go)" > .unimatrix-tests.jsonl
       - name: Verify reusable convergence knowledge on this repository's runner
-        uses: abakuc/unimatrix/actions/verify@6c8a6c9e5ad185cbad2ce47acd45a2412e2a2867
+        uses: abakuc/unimatrix/actions/verify@af30210ff1419e6f62292946124e45744a85f809
         with:
           proof: snapshot-convergence
           test-report: .unimatrix-tests.jsonl
