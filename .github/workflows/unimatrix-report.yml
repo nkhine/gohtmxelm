@@ -1,0 +1,24 @@
+name: Unimatrix report
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+permissions:
+  contents: read
+  actions: read
+  issues: write
+  pull-requests: write
+concurrency:
+  group: unimatrix-report
+  cancel-in-progress: false
+jobs:
+  report:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      # Trusted default-branch workflow: no checkout, candidate artifacts or caches.
+      - uses: abakuc/unimatrix/actions/report@aa1821bc4ed495e83fdc739e88e9bebafa9ba970
+        with:
+          token: ${{ github.token }}
+          workflow-path: .github/workflows/ci.yml
+          tracking-issue: '15'
